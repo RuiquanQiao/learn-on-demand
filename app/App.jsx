@@ -1,0 +1,175 @@
+import { useEffect, useState } from 'react'
+import content from 'virtual:lod-content'
+import { useRoute, resolve, href } from './route.js'
+import { Gallery, CourseHome, ChapterHome, SectionPage, Missing, CourseBand } from './Pages.jsx'
+import Sidebar from './Sidebar.jsx'
+import { AsideOutline, OutlineDropdown } from './Outline.jsx'
+import Search from './Search.jsx'
+import SettingsPanel from './SettingsPanel.jsx'
+import { useSettings, useDark, loadFont } from './settings.js'
+import { ProgressPage, Toaster } from './Progress.jsx'
+import { RevisionButton, RevisionPanel } from './Revisions.jsx'
+import { ShareButton } from './ShareMenu.jsx'
+import { TipLayer } from './Popover.jsx'
+import { IconSearch, IconSun, IconMoon, IconMenu, IconType } from './icons.jsx'
+
+function scrollToAnchor(anchor) {
+  const el = anchor && document.getElementById(anchor)
+  if (el) el.scrollIntoView()
+  else window.scrollTo(0, 0)
+}
+
+export default function App() {
+  const route = useRoute()
+  const page = resolve(content.courses, route.parts)
+  const [settings, update] = useSettings()
+  const dark = useDark(settings.theme)
+  const toggleDark = () => update({ theme: dark ? 'light' : 'dark' })
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const pageData = page.kind === 'section' ? content.pages[route.path] : null
+
+  // 应用阅读设置：课程主题（跟随课程时）或用户选定的配色与字体
+  const course = page.course && page.kind !== 'missing' ? page.course : null
+  const font = settings.font === 'course' ? course?.font || 'hei' : settings.font
+  useEffect(() => {
+    const el = document.documentElement
+    el.classList.toggle('dark', dark)
+    el.dataset.scheme = settings.scheme
+    el.dataset.font = font
+    el.style.setProperty('--fs', settings.size + 'px')
+    el.style.setProperty('--course', course?.color || '#2f6b55')
+    loadFont(font)
+    // 宋体方案的标题使用黑体粗体，已包含在宋体字体文件中
+  }, [dark, settings.scheme, settings.size, font, course?.color])
+
+  // 换页时回到顶部或跳到指定小标题；关闭抽屉
+  useEffect(() => {
+    setDrawerOpen(false)
+    requestAnimationFrame(() => scrollToAnchor(route.anchor))
+  }, [route.path, route.anchor])
+
+  useEffect(() => {
+    const titles = {
+      gallery: '全部课程',
+      progress: '学习概况',
+      course: page.course?.title,
+      chapter: page.chapter && `第 ${page.chapter.number} 章 ${page.chapter.title}`,
+      section: page.section && `${page.section.number} ${page.section.title}`,
+      missing: '未找到此页面',
+    }
+    document.title = `${titles[page.kind]} | 按需学习`
+  }, [route.path])
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const k = e.key.toLowerCase()
+      const typing = /^(input|textarea|select)$/i.test(document.activeElement?.tagName || '')
+      if ((e.ctrlKey || e.metaKey) && k === 'k') {
+        e.preventDefault()
+        setSearchOpen(true)
+      } else if (k === '/' && !typing && !searchOpen) {
+        e.preventDefault()
+        setSearchOpen(true)
+      } else if (k === 'escape') setDrawerOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [searchOpen])
+
+  const inCourse = page.course && page.kind !== 'missing'
+  const sectionRoute = page.kind === 'section' && pageData?.rev ? route.path : null
+
+  // 本页操作（修订记录、分享与导出）放在顶栏，与站点导航分开
+  let pageTools = null
+  if (page.kind === 'section')
+    pageTools = (
+      <>
+        {sectionRoute && <RevisionButton route={sectionRoute} />}
+        <ShareButton course={page.course} route={route.path} title={`${page.section.number} ${page.section.title}`} />
+      </>
+    )
+  else if (page.kind === 'course')
+    pageTools = <ShareButton course={page.course} route={page.course.slug} title={page.course.title} section={false} />
+
+  return (
+    <div className={`lod-app${inCourse ? ' has-sidebar' : ''}${pageData?.outline.length ? ' has-outline' : ''}`}>
+      <header className="lod-top">
+        <a className="lod-brand" href="#/">按需学习</a>
+        {pageTools && <div className="lod-top-tools">{pageTools}</div>}
+        <nav className="lod-top-nav" aria-label="站点">
+          <button type="button" className="lod-search-btn" onClick={() => setSearchOpen(true)} aria-label="搜索">
+            <IconSearch />
+            <span className="lod-search-btn-text">搜索</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          <a className={`lod-top-link lod-top-home${page.kind === 'gallery' ? ' is-current' : ''}`} href="#/">
+            全部课程
+          </a>
+          <a className={`lod-top-link${page.kind === 'progress' ? ' is-current' : ''}`} href="#/progress">
+            学习概况
+          </a>
+          <button
+            type="button"
+            className="lod-set-btn"
+            onClick={() => setSettingsOpen(!settingsOpen)}
+            aria-expanded={settingsOpen}
+            aria-label="阅读设置"
+            data-tip="阅读设置"
+          >
+            <IconType />
+          </button>
+          <button
+            type="button"
+            className="lod-theme-btn"
+            onClick={toggleDark}
+            aria-label={dark ? '切换为浅色外观' : '切换为深色外观'}
+            data-tip={dark ? '切换为浅色外观' : '切换为深色外观'}
+          >
+            {dark ? <IconSun /> : <IconMoon />}
+          </button>
+        </nav>
+      </header>
+
+      {inCourse && <CourseBand course={page.course} />}
+
+      {inCourse && (
+        <div className="lod-subbar">
+          <button type="button" className="lod-drawer-btn" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen}>
+            <IconMenu />
+            目录
+          </button>
+          {/* 正文左侧放不下状态按钮时，当前知识点的状态按钮放在这里 */}
+          <div className="lod-subbar-kp" id="lod-subbar-kp" />
+          {pageData?.outline.length > 0 && <OutlineDropdown route={route} outline={pageData.outline} />}
+        </div>
+      )}
+
+      <div className="lod-body">
+        {inCourse && (
+          <>
+            <Sidebar course={page.course} activePath={route.path} open={drawerOpen} />
+            {drawerOpen && <div className="lod-backdrop" onClick={() => setDrawerOpen(false)} />}
+          </>
+        )}
+        <main className="lod-main" id="main">
+          {page.kind === 'gallery' && <Gallery courses={content.courses} />}
+          {page.kind === 'course' && <CourseHome course={page.course} />}
+          {page.kind === 'chapter' && <ChapterHome course={page.course} chapter={page.chapter} />}
+          {page.kind === 'section' && <SectionPage {...page} html={pageData.html} />}
+          {page.kind === 'progress' && <ProgressPage />}
+          {page.kind === 'missing' && <Missing course={page.course} />}
+        </main>
+        {pageData?.outline.length > 0 && <AsideOutline route={route} outline={pageData.outline} />}
+      </div>
+
+      {settingsOpen && <SettingsPanel settings={settings} update={update} course={course} onClose={() => setSettingsOpen(false)} />}
+      {sectionRoute && <RevisionPanel key={sectionRoute} route={sectionRoute} />}
+      <Toaster />
+      <TipLayer />
+      {searchOpen && <Search index={content.search} onClose={() => setSearchOpen(false)} />}
+    </div>
+  )
+}
+

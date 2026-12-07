@@ -1,0 +1,408 @@
+// 网页的端到端测试：用无头浏览器打开双击用的 local-site/index.html（file://），逐项检查交互。
+// 线上版本与它是同一个文件，因此这里通过即代表两边都通过。
+// 运行：npm run test:local（先构建）。不调用 AI，不操作真实的鼠标和键盘。
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import puppeteer from 'puppeteer-core'
+import { launchOptions } from './browser.mjs'
+
+const site = path.resolve('.cache/fixture-data/local-site')
+const base = pathToFileURL(path.join(site, 'index.html')).href
+const VPN = '#/computer-networks/security/ipsec-vpn'
+
+let browser
+before(async () => {
+  assert.ok(fs.existsSync(path.join(site, 'index.html')), '请先运行 npm run build')
+  browser = await puppeteer.launch(launchOptions())
+})
+after(async () => browser && browser.close())
+
+async function open(hash = '#/', { width = 1440, height = 900, dark = false } = {}) {
+  const page = await browser.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }])
+  await page.setViewport({ width, height })
+  await page.goto(base + hash, { waitUntil: 'load' })
+  await page.waitForSelector('.lod-top', { timeout: 5000 })
+  return { page, errors }
+}
+const visible = (page, sel) =>
+  page.evaluate((sel) => {
+    const e = document.querySelector(sel)
+    if (!e) return false
+    const r = e.getBoundingClientRect()
+    const s = getComputedStyle(e)
+    return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0
+  }, sel)
+const until = (page, fn, arg) => page.waitForFunction(fn, { timeout: 3000 }, arg)
+
+test('本地版与线上版是同一个文件', () => {
+  const a = fs.readFileSync(path.join(site, 'index.html'))
+  const b = fs.readFileSync(path.resolve('.cache/fixture-data/dist', 'index.html'))
+  assert.ok(a.equals(b))
+})
+
+test('各类页面打开无脚本错误，标题正确', async () => {
+  const cases = [
+    ['#/', '全部课程 | 按需学习'],
+    ['#/computer-networks', '计算机网络 | 按需学习'],
+    ['#/computer-networks/security', '第 8 章 计算机网络中的安全 | 按需学习'],
+    [VPN, '8.7 网络层安全：IPsec 和虚拟专用网 | 按需学习'],
+    ['#/computer-networks/nope', '未找到此页面 | 按需学习'],
+  ]
+  for (const [hash, title] of cases) {
+    const { page, errors } = await open(hash)
+    await until(page, (t) => document.title === t, title)
+    assert.deepEqual(errors, [], hash)
+    await page.close()
+  }
+})
+
+test('课程墙 → 课程目录 → 节，浏览器后退可返回', async () => {
+  const { page } = await open('#/')
+  await page.click('.lod-card')
+  await until(page, () => location.hash === '#/computer-networks')
+  // 网址先变、目录后渲染：等目录出现再计数
+  await page.waitForSelector('.lod-toc-row')
+  const rows =await page.$$eval('.lod-toc-row', (r) => r.length)
+  assert.equal(rows, 57 + 8)
+  await page.click('.lod-toc-row[href$="ipsec-vpn"]')
+  await page.waitForSelector('.lod-sec-title')
+  await page.goBack()
+  await page.waitForSelector('.lod-maketitle')
+  await page.close()
+})
+
+test('侧栏：当前节高亮，所在章展开，其他章可折叠与展开', async () => {
+  const { page } = await open(VPN)
+  assert.match(await page.$eval('.lod-sb-link.is-active', (a) => a.getAttribute('href')), /ipsec-vpn$/)
+  const toggles = await page.$$('.lod-sb-toggle')
+  const expanded = (i) => toggles[i].evaluate((b) => b.getAttribute('aria-expanded'))
+  assert.equal(await expanded(7), 'true')
+  assert.equal(await expanded(0), 'false')
+  await toggles[0].click()
+  assert.equal(await expanded(0), 'true')
+  assert.ok((await page.$$('.lod-sb-chapter:first-child .lod-sb-link')).length > 0)
+  await toggles[0].click()
+  assert.equal(await expanded(0), 'false')
+  await page.close()
+})
+
+test('外观：切换深浅色，刷新后保持', async () => {
+  const { page } = await open(VPN)
+  const dark = () => page.$eval('html', (e) => e.classList.contains('dark'))
+  assert.equal(await dark(), false)
+  await page.click('.lod-theme-btn')
+  assert.equal(await dark(), true)
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForSelector('.lod-top')
+  assert.equal(await dark(), true)
+  await page.click('.lod-theme-btn')
+  assert.equal(await dark(), false)
+  await page.evaluate(() => localStorage.removeItem('lod-settings'))
+  await page.close()
+})
+
+test('本节目录：列出全部小标题且带编号，滚动时高亮，点击跳转', async () => {
+  const { page } = await open(VPN)
+  const n = await page.$$eval('.lod-doc h2[id], .lod-doc h3[id]', (h) => h.length)
+  assert.ok(n >= 5)
+  assert.equal(await page.$$eval('.lod-aside .lod-outline-link', (a) => a.length), n)
+  assert.equal(await page.$eval('.lod-aside .lod-outline-num', (e) => e.textContent), '8.7.1')
+  const id = await page.$$eval('.lod-doc h2[id]', (h) => h[2].id)
+  await page.$$eval('.lod-doc h2[id]', (h) => h[2].scrollIntoView())
+  await until(page, (id) => document.querySelector('.lod-aside .is-active')?.getAttribute('href')?.endsWith('#' + id), id)
+  const last = await page.$$eval('.lod-aside .lod-outline-link', (a) => a.at(-1).getAttribute('href'))
+  await page.click(`.lod-aside .lod-outline-link[href="${last}"]`)
+  await until(page, (h) => {
+    const id = decodeURIComponent(h.split('#')[2])
+    const top = document.getElementById(id).getBoundingClientRect().top
+    return top >= 0 && top < 200
+  }, last)
+  await page.close()
+})
+
+test('正文中的站内链接可跳转到其他节', async () => {
+  const { page } = await open(VPN)
+  await page.click('.lod-doc a[href="#/computer-networks/security/integrity-signatures"]')
+  await until(page, () => document.title.startsWith('8.3 '))
+  await page.close()
+})
+
+test('搜索：Ctrl K 打开，中文词在句中也能搜到，回车跳到对应小标题', async () => {
+  const { page } = await open('#/')
+  await page.keyboard.down('Control')
+  await page.keyboard.press('KeyK')
+  await page.keyboard.up('Control')
+  assert.equal(await visible(page, '.lod-search-panel'), true)
+  await page.type('.lod-search-input', '安全关联')
+  const first = await page.$eval('.lod-search-item', (a) => a.getAttribute('href'))
+  assert.match(first, /ipsec-vpn#/)
+  assert.ok(await page.$('.lod-search-item mark'))
+  await page.keyboard.press('Enter')
+  await until(page, () => location.hash.includes('ipsec-vpn#'))
+  assert.equal(await page.$('.lod-search'), null)
+  const anchor = await page.evaluate(() => decodeURIComponent(location.hash.split('#')[2]))
+  await until(page, (id) => {
+    const top = document.getElementById(id)?.getBoundingClientRect().top
+    return top >= 0 && top < 200
+  }, anchor)
+  await page.close()
+})
+
+test('搜索：按标题找到未编写的节；无结果时给出提示；Esc 关闭', async () => {
+  const { page } = await open(VPN)
+  await page.click('.lod-search-btn')
+  await page.type('.lod-search-input', '拥塞控制')
+  const hrefs = await page.$$eval('.lod-search-item', (as) => as.map((a) => a.getAttribute('href')))
+  assert.ok(hrefs.some((h) => /congestion-control/.test(h)))
+  await page.$eval('.lod-search-input', (i) => i.select())
+  await page.type('.lod-search-input', 'zzzz不存在的词')
+  assert.match(await page.$eval('.lod-search-list', (e) => e.textContent), /无相关结果/)
+  await page.keyboard.press('Escape')
+  assert.equal(await page.$('.lod-search'), null)
+  await page.close()
+})
+
+test('交互演示正常加载', async () => {
+  const { page } = await open(VPN)
+  const frame = await (await page.waitForSelector('.lod-demo iframe')).contentFrame()
+  await frame.waitForSelector('#obs .card', { timeout: 5000 })
+  await page.close()
+})
+
+test('中等宽度：章首页不出现空的副栏；节页副栏有本节目录且不遮挡侧栏', async () => {
+  const { page } = await open('#/computer-networks/security', { width: 1100 })
+  assert.equal(await visible(page, '.lod-subbar'), false)
+  await page.evaluate((h) => (location.hash = h), VPN)
+  await page.waitForSelector('.lod-sec-title')
+  assert.equal(await visible(page, '.lod-subbar'), true)
+  assert.equal(await visible(page, '.lod-drawer-btn'), false)
+  const [subBottom, sbTop] = await page.evaluate(() => [
+    document.querySelector('.lod-subbar').getBoundingClientRect().bottom,
+    document.querySelector('.lod-sidebar').getBoundingClientRect().top,
+  ])
+  assert.ok(sbTop >= subBottom - 1, `侧栏顶部 ${sbTop} 不应被副栏（底部 ${subBottom}）遮挡`)
+  await page.close()
+})
+
+test('窄屏：无横向滚动；目录抽屉、本节目录下拉均可开关；课程卡片高度适中', async () => {
+  const { page, errors } = await open(VPN, { width: 375, height: 812 })
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+  assert.equal(await visible(page, '.lod-aside'), false)
+  assert.equal(await visible(page, '.lod-sidebar'), false)
+
+  await page.click('.lod-drawer-btn')
+  await until(page, () => document.querySelector('.lod-sidebar').getBoundingClientRect().left >= 0)
+  assert.equal(await visible(page, '.lod-backdrop'), true)
+  await page.mouse.click(365, 400)
+  assert.equal(await page.$('.lod-backdrop'), null)
+  // 等关闭动画结束（CI 机器较慢，动画期间抽屉仍会盖住按钮）
+  await until(page, () => getComputedStyle(document.querySelector('.lod-sidebar')).visibility === 'hidden')
+
+  await page.click('.lod-drawer-btn')
+  await page.waitForSelector('.lod-backdrop')
+  await until(page, () => document.querySelector('.lod-sidebar').getBoundingClientRect().left >= 0)
+  await page.click('.lod-sb-link[href$="security/tls"]')
+  await until(page, () => document.title.startsWith('8.6 '))
+  assert.equal(await page.$('.lod-backdrop'), null, '换页后抽屉应关闭')
+  await page.evaluate((h) => (location.hash = h), VPN)
+  await page.waitForSelector('.lod-demo')
+
+  assert.equal(await page.$('.lod-outline-dd-panel'), null)
+  await page.click('.lod-outline-dd-btn')
+  assert.ok((await page.$$('.lod-outline-dd-panel .lod-outline-link')).length >= 5)
+  const [linkX, topX] = await page.$eval('.lod-outline-dd-panel', (p) =>
+    ['.lod-outline-link', '.lod-outline-top'].map((s) => {
+      const e = p.querySelector(s)
+      return e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft)
+    }),
+  )
+  assert.ok(Math.abs(linkX - topX) <= 2, `目录条目应与"返回顶部"左对齐：${linkX} vs ${topX}`)
+  await page.click('.lod-outline-dd-btn')
+  assert.equal(await page.$('.lod-outline-dd-panel'), null)
+  await page.click('.lod-outline-dd-btn')
+  await page.click('.lod-outline-dd-panel .lod-outline-link')
+  assert.equal(await page.$('.lod-outline-dd-panel'), null)
+
+  assert.equal(await visible(page, '.lod-search-btn'), true)
+  assert.deepEqual(errors, [])
+  await page.close()
+
+  const g = await open('#/', { width: 375, height: 812 })
+  // 单列卡片：简介与进度条之间不应留出大片空白
+  const gap = await g.page.$eval('.lod-card', (e) => e.querySelector('.lod-card-meta').getBoundingClientRect().top - e.querySelector('.lod-card-desc').getBoundingClientRect().bottom)
+  assert.ok(gap < 60, `窄屏课程卡片空白过多：${gap}px`)
+  await g.page.close()
+})
+
+const htmlState = (page) =>
+  page.evaluate(() => {
+    const h = document.documentElement
+    return {
+      scheme: h.dataset.scheme,
+      font: h.dataset.font,
+      fs: h.style.getPropertyValue('--fs'),
+      course: h.style.getPropertyValue('--course').trim(),
+      loaded: [...document.querySelectorAll('style[data-lod-font]')].map((e) => e.dataset.lodFont),
+    }
+  })
+
+test('课程主题：默认跟随课程的颜色与字体，课程墙卡片使用课程颜色', async () => {
+  const { page, errors } = await open(VPN)
+  await until(page, () => document.querySelector('style[data-lod-font="hei"]'))
+  const st = await htmlState(page)
+  assert.equal(st.scheme, 'course')
+  assert.equal(st.font, 'hei') // computer-networks 的 frontmatter 选定思源黑体
+  assert.equal(st.course, '#2f6b55')
+  assert.deepEqual(st.loaded, ['hei'], '只加载当前使用的字体')
+  assert.equal(await page.$eval('.lod-band', (e) => getComputedStyle(e).backgroundColor), 'rgb(47, 107, 85)')
+  await page.evaluate(() => (location.hash = '#/'))
+  await page.waitForSelector('.lod-card')
+  assert.equal(await page.$eval('.lod-card-cover', (e) => getComputedStyle(e).backgroundColor), 'rgb(47, 107, 85)')
+  assert.equal(await page.$('.lod-band'), null, '课程墙不显示课程横条')
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('阅读设置：选择配色、字体、字号后立即生效，字体按需加载，刷新后保持，Esc 关闭', async () => {
+  const { page, errors } = await open(VPN)
+  await page.click('.lod-set-btn')
+  assert.equal(await visible(page, '.lod-settings'), true)
+  assert.match(await page.$eval('.lod-settings', (e) => e.textContent), /本课程为思源黑体/)
+  const pick = (name, i) => page.$$eval(`.lod-settings input[name="${name}"]`, (els, i) => els[i].click(), i)
+  await pick('scheme', 2) // 靛蓝与琥珀
+  await pick('font', 1) // 思源宋体
+  await pick('size', 3) // 特大
+  await until(page, () => document.querySelector('style[data-lod-font="song"]'))
+  let st = await htmlState(page)
+  assert.equal(st.scheme, 'indigo')
+  assert.equal(st.font, 'song')
+  assert.equal(st.fs, '20px')
+  assert.equal(await page.$eval('.lod-doc p', (e) => getComputedStyle(e).fontSize), '20px')
+  assert.match(await page.$eval('.lod-doc p', (e) => getComputedStyle(e).fontFamily), /LOD Song/)
+  assert.equal(await page.$eval('.lod-hnum', (e) => getComputedStyle(e).color), 'rgb(51, 70, 184)')
+  await page.keyboard.press('Escape')
+  assert.equal(await page.$('.lod-settings'), null)
+
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForSelector('.lod-top')
+  await until(page, () => document.querySelector('style[data-lod-font="song"]'))
+  st = await htmlState(page)
+  assert.deepEqual([st.scheme, st.font, st.fs], ['indigo', 'song', '20px'])
+
+  // 改回跟随课程
+  await page.click('.lod-set-btn')
+  await pick('scheme', 0)
+  await pick('font', 0)
+  st = await htmlState(page)
+  assert.deepEqual([st.scheme, st.font], ['course', 'hei'])
+  // 点击面板以外的地方关闭
+  await page.mouse.click(600, 600)
+  assert.equal(await page.$('.lod-settings'), null)
+  assert.deepEqual(errors, [])
+  await page.evaluate(() => localStorage.removeItem('lod-settings'))
+  await page.close()
+})
+
+test('阅读设置：四种字体文件都能加载；窄屏下面板不超出屏幕', async () => {
+  const { page, errors } = await open(VPN, { width: 375, height: 812 })
+  await page.click('.lod-set-btn')
+  for (const [i, key] of [[1, 'song'], [2, 'kai'], [3, 'hei'], [4, 'cmu']]) {
+    await page.$$eval('.lod-settings input[name="font"]', (els, i) => els[i].click(), i)
+    await until(page, (k) => document.querySelector(`style[data-lod-font="${k}"]`), key)
+  }
+  await page.evaluate(() => document.fonts.ready)
+  const families = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '')))
+  for (const f of ['LOD Song', 'LOD Kai', 'LOD Hei', 'CMU Serif']) assert.ok(families.includes(f), `${f} 未加载成功`)
+  const r = await page.$eval('.lod-settings', (e) => e.getBoundingClientRect().toJSON())
+  assert.ok(r.left >= 0 && r.right <= 375 && r.bottom <= 812, JSON.stringify(r))
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+  assert.deepEqual(errors, [])
+  await page.evaluate(() => localStorage.removeItem('lod-settings'))
+  await page.close()
+})
+
+test('阅读设置：面板滚动到中间时，标题行上方与两侧不露出选项', async () => {
+  const { page } = await open(VPN, { width: 390, height: 600 })
+  await page.click('.lod-set-btn')
+  const leaks = await page.$eval('.lod-settings', async (panel) => {
+    if (panel.scrollHeight <= panel.clientHeight) return ['面板无需滚动，测试条件不成立']
+    panel.scrollTop = 60
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const p = panel.getBoundingClientRect()
+    const h = panel.querySelector('.lod-set-head').getBoundingClientRect()
+    const out = []
+    // 在面板顶边到标题行底边之间，沿整个宽度取点：命中的元素必须属于标题行
+    for (let y = p.top + 1; y < h.bottom - 1; y += 3)
+      for (let x = p.left + 2; x < p.right - 12; x += 8) {
+        const e = document.elementFromPoint(x, y)
+        if (e && panel.contains(e) && !e.closest('.lod-set-head') && e !== panel) out.push(`${Math.round(x)},${Math.round(y)} ${e.className || e.tagName}`)
+      }
+    return out
+  })
+  assert.deepEqual(leaks.slice(0, 5), [])
+  await page.close()
+})
+
+test('不使用浏览器自带外观的组件：无下拉框、无 title 提示，单选框与滚动条为自定义样式', async () => {
+  const { page, errors } = await open(VPN)
+  await page.waitForSelector('.lod-kp-chip')
+  await page.click('.lod-set-btn')
+  await page.waitForSelector('.lod-settings')
+  for (const hash of [VPN, '#/computer-networks', '#/progress', '#/']) {
+    await page.evaluate((h) => (location.hash = h), hash)
+    await page.waitForSelector('.lod-main > *')
+    const found = await page.evaluate(() => ({
+      select: document.querySelectorAll('select, datalist, details').length,
+      // iframe 的 title 是给读屏软件用的说明，不弹出提示
+      title: [...document.querySelectorAll('[title]')].filter((e) => e.tagName !== 'IFRAME').map((e) => e.className || e.tagName),
+      native: [...document.querySelectorAll('input')].filter((e) => {
+        const s = getComputedStyle(e)
+        const hidden = e.hidden || s.display === 'none' || s.opacity === '0'
+        return !hidden && !['text', 'search'].includes(e.type) && s.appearance !== 'none'
+      }).map((e) => e.type),
+      scrollbar: getComputedStyle(document.documentElement).scrollbarWidth,
+    }))
+    assert.deepEqual(found, { select: 0, title: [], native: [], scrollbar: 'thin' }, hash)
+  }
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('提示气泡：图标按钮悬停时显示自定义提示；窄屏时只剩图标的按钮也有提示', async () => {
+  const { page, errors } = await open(VPN)
+  // 状态标签在第二次渲染时才放入正文；等它出现，确保首次渲染后挂上的提示层监听已就绪
+  await page.waitForSelector('.lod-kp-chip')
+  await page.hover('.lod-set-btn')
+  await page.waitForSelector('.lod-tip')
+  assert.equal(await page.$eval('.lod-tip', (e) => e.textContent), '阅读设置')
+  // 宽屏时「分享」有文字，不再弹出提示
+  await page.hover('.lod-share-btn')
+  await new Promise((r) => setTimeout(r, 500))
+  assert.equal(await page.$('.lod-tip'), null)
+  await page.setViewport({ width: 375, height: 700 })
+  await page.mouse.move(0, 300)
+  await page.hover('.lod-share-btn')
+  // CI 的无头 Chrome 中，改变视口后模拟的悬停有时不触发；记录鼠标下的元素以便排查，再用键盘聚焦检查（聚焦同样显示提示）
+  if (!(await page.waitForSelector('.lod-tip', { timeout: 1500 }).catch(() => null))) {
+    console.log('悬停未显示提示：', await page.evaluate(() => {
+      const r = document.querySelector('.lod-share-btn').getBoundingClientRect()
+      const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return { innerWidth, under: e && (e.className.baseVal ?? e.className) }
+    }))
+    await page.mouse.move(0, 300)
+    await page.focus('.lod-share-btn')
+    await page.waitForSelector('.lod-tip')
+  }
+  assert.equal(await page.$eval('.lod-tip', (e) => e.textContent), '分享')
+  const r = await page.$eval('.lod-tip', (e) => e.getBoundingClientRect().toJSON())
+  assert.ok(r.left >= 0 && r.right <= 375 && r.top >= 0, JSON.stringify(r))
+  assert.deepEqual(errors, [])
+  await page.close()
+})

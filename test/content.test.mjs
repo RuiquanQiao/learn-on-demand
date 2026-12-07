@@ -1,0 +1,133 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { renderSection, slugify } from '../lib/render.mjs'
+import { buildContent } from '../lib/content.mjs'
+import { search, snippet, splitByHeadings } from '../lib/search-index.mjs'
+import { parseHash, resolve, href } from '../app/route.js'
+import { scaffold } from '../lib/scaffold.mjs'
+
+function tmpDir() {
+  const base = path.resolve('.cache', 'test-tmp')
+  fs.mkdirSync(base, { recursive: true })
+  return fs.mkdtempSync(path.join(base, 'r-'))
+}
+
+const opts = { route: 'net/sec/vpn', number: '8.7' }
+
+test('二级标题按节号编号，并生成本节目录', () => {
+  const r = renderSection('## 隧道：把分组装进分组\n\n正文\n\n### 细节\n\n## 第二个', opts)
+  assert.deepEqual(
+    r.outline.map((h) => [h.level, h.num, h.text]),
+    [
+      [2, '8.7.1', '隧道：把分组装进分组'],
+      [3, '', '细节'],
+      [2, '8.7.2', '第二个'],
+    ],
+  )
+  assert.match(
+    r.html,
+    /<h2 id="隧道-把分组装进分组"><span class="lod-hnum">8\.7\.1<\/span>隧道：把分组装进分组<\/h2>/,
+  )
+})
+
+test('重复的小标题得到不同的锚点', () => {
+  const r = renderSection('## 例子\n\n## 例子', opts)
+  const ids = r.outline.map((h) => h.id)
+  assert.equal(new Set(ids).size, 2)
+})
+
+test('slugify 保留中文与英文，去掉中英文标点', () => {
+  assert.equal(slugify('IPsec：在网络层提供安全'), 'ipsec-在网络层提供安全')
+  assert.equal(slugify('  A, B (C)  '), 'a-b-c')
+  assert.equal(slugify('？？'), 'section')
+})
+
+test('站内链接改为 # 路由，页内锚点补上本节路由，失效链接被报告', () => {
+  const routes = new Set(['net/sec/tls'])
+  const r = renderSection('[TLS](/net/sec/tls) [锚点](#x) [外链](https://a.b/c) [坏链](/net/none)', {
+    ...opts,
+    routeExists: (t) => routes.has(t),
+  })
+  assert.match(r.html, /href="#\/net\/sec\/tls"/)
+  assert.match(r.html, /href="#\/net\/sec\/vpn#x"/)
+  assert.match(r.html, /href="https:\/\/a\.b\/c"/)
+  assert.deepEqual(r.broken, ['/net/none'])
+})
+
+test('Demo 标签渲染为嵌入框，路径改为相对路径', () => {
+  const r = renderSection('<Demo src="/demos/a.html" title="演示：甲" :height="300" />\n', opts)
+  assert.match(r.html, /<iframe src="demos\/a\.html" title="演示：甲" style="height:300px"/)
+  assert.match(r.html, /在新标签页中打开/)
+})
+
+test('提示框、公式正常渲染', () => {
+  const r = renderSection('::: tip 面试提示\n内容\n:::\n\n$$a^2$$\n\n行内 $b$', opts)
+  assert.match(r.html, /<div class="lod-callout lod-callout-tip"><p class="lod-callout-title">面试提示<\/p>/)
+  assert.equal((r.html.match(/<mjx-container/g) || []).length, 2)
+  const plain = renderSection('::: warning\n内容\n:::', opts)
+  assert.match(plain.html, /lod-callout-title">注意</)
+})
+
+test('搜索：中文词出现在句子中间也能找到，标题命中排在正文命中之前', () => {
+  const index = [
+    { t: '甲节', r: 'a', c: '', stub: false, s: [{ h: '', a: '', x: '这个约定称为安全关联（SA）。' }] },
+    { t: '安全关联', r: 'b', c: '', stub: true, s: [{ h: '', a: '', x: '' }] },
+  ]
+  const res = search(index, '安全关联')
+  assert.deepEqual(res.map((x) => x.page.r), ['b', 'a'])
+  assert.deepEqual(search(index, '不存在'), [])
+  assert.deepEqual(search(index, '   '), [])
+  const parts = snippet('这个约定称为安全关联（SA）。', '安全关联')
+  assert.deepEqual(parts.filter((p) => p.hit).map((p) => p.text), ['安全关联'])
+})
+
+test('按小标题切分正文，供搜索定位到小标题', () => {
+  const parts = splitByHeadings('<p>开头</p><h2 id="a">甲</h2><p>一</p><h3 id="b">乙</h3><p>二</p>')
+  assert.deepEqual(parts, [
+    { h: '', a: '', x: '开头' },
+    { h: '甲', a: 'a', x: '一' },
+    { h: '乙', a: 'b', x: '二' },
+  ])
+})
+
+test('路由解析：课程墙、课程、章、节、未找到，以及中文锚点', () => {
+  assert.deepEqual(parseHash(''), { path: '', parts: [], anchor: '' })
+  const p = parseHash('#/net/sec/vpn#%E9%9A%A7%E9%81%93')
+  assert.equal(p.path, 'net/sec/vpn')
+  assert.equal(p.anchor, '隧道')
+  assert.equal(href('net/sec', 'x'), '#/net/sec#x')
+  const courses = [{ slug: 'net', chapters: [{ slug: 'sec', sections: [{ slug: 'vpn' }] }] }]
+  assert.equal(resolve(courses, []).kind, 'gallery')
+  assert.equal(resolve(courses, ['net']).kind, 'course')
+  assert.equal(resolve(courses, ['net', 'sec']).kind, 'chapter')
+  assert.equal(resolve(courses, ['net', 'sec', 'vpn']).kind, 'section')
+  assert.equal(resolve(courses, ['net', 'sec', 'nope']).kind, 'missing')
+  assert.equal(resolve(courses, ['nope']).kind, 'missing')
+  assert.equal(resolve(courses, ['net', 'sec', 'vpn', 'x']).kind, 'missing')
+})
+
+test('buildContent：每节都有页面数据与搜索条目，站内失效链接被收集', () => {
+  const dir = tmpDir()
+  scaffold(
+    {
+      slug: 'net',
+      title: '网络',
+      chapters: [{ slug: 'sec', title: '安全', sections: [{ slug: 'vpn', title: 'VPN' }, { slug: 'tls', title: 'TLS' }] }],
+    },
+    dir,
+  )
+  fs.writeFileSync(path.join(dir, 'net', 'sec', 'vpn.md'), '---\ntitle: VPN\norder: 10\n---\n\n见 [TLS](/net/sec/tls) 与 [旧页](/net/old)。\n')
+  const c = buildContent(dir)
+  assert.deepEqual(Object.keys(c.pages).sort(), ['net/sec/tls', 'net/sec/vpn'])
+  assert.equal(c.search.length, 3)
+  assert.deepEqual(c.broken, ['net/sec/vpn.md → /net/old'])
+  assert.equal(c.courses[0].chapters[0].sections[0].status, 'written')
+})
+
+test('真实课程内容构建无失效链接', () => {
+  const c = buildContent(path.resolve('test/fixtures/data/courses'))
+  assert.deepEqual(c.broken, [])
+  assert.ok(Object.keys(c.pages).length > 0)
+})

@@ -1,0 +1,11 @@
+{
+  "name": "learn-on-demand",
+  "owner": { "name": "Ruiquan Qiao" },
+  "plugins": [
+    {
+      "name": "learn-on-demand",
+      "source": "./",
+      "description": "在任何项目中提问，知识编进个人教科书（学习数据目录），生成可离线阅读的网页。"
+    }
+  ]
+}

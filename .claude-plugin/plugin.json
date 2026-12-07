@@ -1,0 +1,7 @@
+{
+  "name": "learn-on-demand",
+  "version": "0.1.0",
+  "description": "在任何项目中提问，知识编进个人教科书（学习数据目录），生成可离线阅读的网页。",
+  "author": { "name": "Ruiquan Qiao" },
+  "repository": "https://github.com/RuiquanQiao/learn-on-demand"
+}

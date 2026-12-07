@@ -1,0 +1,59 @@
+# learn-on-demand
+
+按需学习工具：用户在任何项目文件夹里向 AI 提问，agent 按 skill（`skills/learn-on-demand/SKILL.md`）把知识编进用户自己的个人教科书，网页负责呈现。
+
+## 产品与学习数据分开
+
+- 本仓库只有工具：skill、网页（`app/`）、构建与检查（`lib/`、`scripts/`）、命令行 `lod`（`bin/lod.mjs`）、测试。**不放任何真实的学习数据**，测试只用 `test/fixtures/` 中的示例数据。
+- 学习数据目录（课程 `courses/`、读者画像 `profile.md`、配置 `lod.config.json`）是用户自己的仓库，依赖本工具构建网页。查找顺序见 `lib/data-dir.mjs`：`--data` 或环境变量 `LOD_DATA` → 从当前文件夹向上找 `lod.config.json` → 全局配置 `~/.config/learn-on-demand/config.json` 的 `data`。构建产物（`dist/`、`local-site/`）写回数据目录。
+- 线上网址来自数据目录的 `lod.config.json`（`site`），未配置时分享链接退化为本网页地址。
+- 安装：`npx skills add <本仓库> -g`（跨 agent），或 Claude Code 插件市场（`.claude-plugin/`）；数据目录用 `lod init <目录>` 新建并登记。
+
+## 用户看网页的方式：不用 localhost
+
+- 网页是 `app/` 下的 Vite + React 单页应用，构建为一个 HTML 文件（脚本、样式、课程内容全部内联）加 `fonts/` 下按需加载的字体文件，路由写在网址 `#` 之后。本地版与线上版是**同一份构建产物**。
+- 绝不让用户打开 localhost 或运行命令来看结果。`npm run dev` 只供 agent 自己检查界面（使用示例数据）。
+- 版式结构沿用 LaTeX 的习惯（小标题编号、目录点线、三线表）。配色与正文字体不设全站默认：每门课程在 `index.md` 的 frontmatter 中写 `color`（白字对比度 ≥ 4.5）与 `font`（song / hei / kai / cmu），由 AI 新建课程时按主题选定；读者可在网页右上角「阅读设置」中改为其他配色、字体、字号与深浅色，设置保存在浏览器中。
+
+## 知识点与学习记录
+
+- 知识点 = 已编写的节中的二级小标题（8.7.1 这一级）。构建时每个知识点包在 `<section class="lod-kp-sec">` 中，第一个子元素是状态按钮的位置（`lod-kp-rail`）。每个知识点只有一个状态按钮（真正的按钮，不用文字链接），点开菜单选学习中 / 已学会 / 暂时搁置或清除。按钮放在正文左侧空白中，吸附在顶部、跟随当前知识点，知识点滚完时随之离开；形式按正文左侧实际空白在运行时决定（`app/Progress.jsx` 的 `modeOf`）：够宽显示圆点加文字，较窄显示圆形按钮，放不下时放进顶部副栏，显示当前读到的知识点。知识点不加边框，打开菜单时整个知识点显示浅底色。「学习概况」页（`#/progress`）汇总今日与近 30 天的学会数、学习中的知识点、各课程进度，并提供「继续学习」入口。
+- 每个二级小标题在 Markdown 行末写固定 ID（`## 标题 {#vpn-goals}`），学习记录键为「课程:ID」。改小标题文字、移动到别的节都不影响状态；ID 永不修改。`lod check` 要求已编写节的每个二级小标题都有 ID 且课内不重复。旧版按标题锚点记录的状态在浏览器中读取时自动迁移。
+- 记录目前保存在浏览器 localStorage（`app/progress-store.js`），可在学习概况页导出与导入；统计逻辑在 `lib/progress.mjs`。日后加入多设备同步时只替换 `app/progress-store.js` 的读写。
+
+## 修订标记
+
+- 构建时从数据目录的 Git 历史读出每个已编写节以往的版本（`lib/history.mjs`，最多 10 个，只看正文，不看 frontmatter），按正文最外层的块与当前版本比较，结果随网页一起内联。显示效果相同的版本（例如只补了小标题 ID）视同当前版本。
+- 网页（`app/Revisions.jsx`）：顶栏右侧「修订记录」按钮（有未读修订时带圆点）打开右侧面板（窄屏为底部面板），在其中选对比版本、显示方式、标为已读；上次阅读后有修订时，节标题下另有一行提示。正文中按 VS Code 的样式标记：新增为绿色竖条，修改为斜线填充的竖条，删除的内容以红底显示在原位置；可显示修改前的原文。
+- 读者打开某节时，浏览器记下当时的版本号（localStorage `lod-seen`）；之后本节被修订，再次打开时默认对比上次阅读时的版本，选择「标为已读」后不再提示。
+- 数据仓库的 CI 中 checkout 须 `fetch-depth: 0`，否则没有历史版本。产品测试用 `test/make-fixture.mjs` 生成带历史的示例数据仓库 `.cache/fixture-data`。
+
+## 分享与导出
+
+- 节页面与课程首页的顶栏右侧有「分享」按钮与菜单（`app/ShareMenu.jsx`）：复制链接（配置了线上网址时一律给线上网址）、导出为 Markdown（本节，或整门课程按目录合并）、打印或导出为 PDF（仅节页面，调用浏览器打印）。
+- 导出的 Markdown 在构建时生成（`lib/export.mjs`）：小标题补编号、去掉固定 ID，站内链接与演示改为线上网址，提示框改为引用块，末尾附参考教材。
+- 打印样式在 `app/style.css` 的 `@media print` 中：只保留正文，深色模式下也按浅色打印。网页上新增操作部件时，要把它加进打印时隐藏的列表。
+
+## 界面组件
+
+- 不使用任何浏览器自带外观的组件（下拉框、单选框、复选框、`title` 提示、`alert` 等）。菜单用 `app/Popover.jsx` 的 `Menu`（上下键、Home、End、Esc、点击别处关闭，超出屏幕时自动平移或向上打开），提示用 `data-tip`（始终显示）或 `data-tip-narrow`（只在窄屏、按钮只剩图标时显示），由全站唯一的 `TipLayer` 渲染。
+- `npm run test:local` 中有一项检查页面上没有 `select`、`title` 提示和系统外观的输入框。
+
+## 界面测试的写法
+
+- 每个面板、弹窗、下拉、抽屉都要测「滚动到中间」「内容超长」「窄屏」三种状态，用脚本取点或量尺寸判断，不能只测打开和关闭。
+- 新测试先在旧代码上跑一次，确认会失败，再修。
+- 有过渡动画的元素不要在动画进行中测量渲染尺寸：等动画结束，或读样式中设定的目标值。CI 机器较慢，本地能过、CI 失败的测试多半是这个原因。
+
+## 常用命令
+
+- `npm test`：单元测试，不调用 AI。
+- `npm run build`：生成示例数据仓库并构建网页（`.cache/fixture-data/dist` 与 `local-site`）。
+- `npm run test:local`：构建后用无头浏览器检查网页交互（不操作真实鼠标键盘）。本机优先用 chrome-headless-shell；未安装时退回系统 Edge/Chrome 并给出警告。
+- `npm run browser:install`：把 chrome-headless-shell 安装到 puppeteer 的全局缓存。
+- `npm run check`：检查示例课程文件是否符合约定。
+- `node bin/lod.mjs <命令> --data <目录>`：对任意数据目录运行 `lod`（init / where / outline / scaffold / check / build / dev）。
+
+## 提交
+
+做完并测试通过后自行 commit 并 push 到 `origin/main`。提交前确认没有学习数据、个人信息与密钥。

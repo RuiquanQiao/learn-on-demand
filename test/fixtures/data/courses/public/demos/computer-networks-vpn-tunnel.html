@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>演示：开启 VPN 前后，路途中的观察者能看到什么</title>
+<style>
+  :root { --ink: #23408e; --text: #23262d; --muted: #667085; --line: #d0d6df; --ok: #2c7653; --bad: #b8322a; --soft: #f5f7fa; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font: 14px/1.6 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: var(--text); background: #fff; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin-bottom: 14px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; padding: 6px 14px; font: inherit; color: var(--muted); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .seg button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+  .label { color: var(--muted); }
+  .path { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 6px 0 14px; position: relative; }
+  .node { text-align: center; font-size: 13px; padding-top: 30px; position: relative; }
+  .node::before { content: ""; position: absolute; top: 8px; left: 50%; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; z-index: 1; }
+  .node + .node::after { content: ""; position: absolute; top: 15px; right: 50%; width: 100%; height: 2px; background: var(--line); }
+  .node.tunnel::after { background: var(--ink); height: 4px; top: 14px; }
+  .obs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--soft); min-width: 0; }
+  .card h3 { margin: 0 0 6px; font-size: 13.5px; }
+  .card dl { margin: 0; display: grid; grid-template-columns: 4.6em 1fr; gap: 2px 8px; font-size: 12.5px; }
+  .card dt { color: var(--muted); }
+  .card dd { margin: 0; font-family: Consolas, "Cascadia Mono", monospace; overflow-wrap: anywhere; }
+  .hidden { color: var(--muted); font-style: italic; font-family: inherit !important; }
+  .result { margin-top: 12px; padding: 10px 12px; border-radius: 6px; border-left: 4px solid; }
+  .result.ok { border-color: var(--ok); background: #eef7f2; }
+  .result.bad { border-color: var(--bad); background: #fbefee; }
+  @media (max-width: 560px) { .obs { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="bar">
+  <span class="label">VPN 状态</span>
+  <div class="seg" role="group" aria-label="VPN 状态">
+    <button type="button" data-vpn="off" aria-pressed="false">未连接</button>
+    <button type="button" data-vpn="on" aria-pressed="true">已连接</button>
+  </div>
+</div>
+
+<div class="path" id="path">
+  <div class="node">你家中的电脑</div>
+  <div class="node">宽带运营商</div>
+  <div class="node">学校 VPN 网关</div>
+  <div class="node">图书馆服务器</div>
+</div>
+
+<div class="obs" id="obs"></div>
+<div class="result" id="result" role="status"></div>
+
+<script>
+  const views = {
+    on: {
+      tunnel: [false, true, true, false],
+      cards: [
+        { title: '宽带运营商看到的', rows: [['源地址', '203.0.113.5（你家）'], ['目的地址', '198.51.100.1（VPN 网关）'], ['协议', 'ESP（IPsec）'], ['内容', null]] },
+        { title: '公共因特网上的路由器看到的', rows: [['源地址', '203.0.113.5'], ['目的地址', '198.51.100.1'], ['协议', 'ESP'], ['内容', null]] },
+        { title: '校园网内部看到的（网关解封装后）', rows: [['源地址', '10.8.0.23（你的校内地址）'], ['目的地址', '10.1.2.3（图书馆）'], ['协议', 'TCP，端口 443'], ['内容', 'HTTPS 请求（另有 TLS 加密）']] },
+      ],
+      result: ['ok', '访问成功。图书馆服务器看到的源地址是校内地址 10.8.0.23，因此按校内用户处理。宽带运营商只知道你在和学校网关通信，看不到你访问的是图书馆。'],
+    },
+    off: {
+      tunnel: [false, false, false, false],
+      cards: [
+        { title: '宽带运营商看到的', rows: [['源地址', '203.0.113.5（你家）'], ['目的地址', '198.51.100.20（图书馆公网入口）'], ['协议', 'TCP，端口 443'], ['内容', 'HTTPS 加密，但能看出访问的是图书馆']] },
+        { title: '公共因特网上的路由器看到的', rows: [['源地址', '203.0.113.5'], ['目的地址', '198.51.100.20'], ['协议', 'TCP，端口 443'], ['内容', 'HTTPS 加密']] },
+        { title: '校园网内部看到的', rows: [['源地址', '203.0.113.5（校外地址）'], ['目的地址', '198.51.100.20'], ['协议', 'TCP，端口 443'], ['内容', '—']] },
+      ],
+      result: ['bad', '访问被拒绝。图书馆数据库只接受校园网地址，而这次请求的源地址 203.0.113.5 来自校外。'],
+    },
+  }
+
+  function render(mode) {
+    const v = views[mode]
+    document.querySelectorAll('[data-vpn]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.vpn === mode)))
+    document.querySelectorAll('#path .node').forEach((n, i) => n.classList.toggle('tunnel', v.tunnel[i]))
+    document.getElementById('obs').innerHTML = v.cards
+      .map((c) => `<section class="card"><h3>${c.title}</h3><dl>${c.rows
+        .map(([k, val]) => `<dt>${k}</dt><dd${val === null ? ' class="hidden"' : ''}>${val === null ? '已加密，无法读取' : val}</dd>`)
+        .join('')}</dl></section>`)
+      .join('')
+    const r = document.getElementById('result')
+    r.className = 'result ' + v.result[0]
+    r.textContent = v.result[1]
+  }
+
+  document.querySelectorAll('[data-vpn]').forEach((b) => b.addEventListener('click', () => render(b.dataset.vpn)))
+  render('on')
+</script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# 产品仓库只做测试，不发布网页：测试使用 test/fixtures 中的示例学习数据。
+# 用户自己的教科书网页由其学习数据仓库的 CI 构建并发布。
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run check
+      # 生成带 Git 历史的示例数据目录并构建网页（.cache/fixture-data/dist 与 local-site）
+      - run: npm run build
+      # 用无头 Chrome 检查网页交互（搜索、折叠、外观、本节目录、窄屏布局等）
+      - run: node --test test/site.e2e.mjs test/progress.e2e.mjs test/revisions.e2e.mjs test/share.e2e.mjs
+        env:
+          CHROME_PATH: /usr/bin/google-chrome

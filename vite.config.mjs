@@ -1,0 +1,104 @@
+// 网页构建配置。
+// 产物是 dist/ 下的 index.html（脚本、样式、课程内容全部内联）、fonts/<字体>.js（按需加载的字体子集，
+// 用普通 script 标签加载，双击打开时同样可用）以及 courses/public 中的演示文件。
+// 本地双击打开的版本与线上版本是同一份产物，见 scripts/build.mjs。
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { viteSingleFile } from 'vite-plugin-singlefile'
+import fs from 'node:fs'
+import { buildContent } from './lib/content.mjs'
+import { FONT_SETS, buildFontScript } from './lib/fonts.mjs'
+import { requireDataDir, readDataConfig, dataPaths } from './lib/data-dir.mjs'
+import { setSite } from './lib/export.mjs'
+
+const root = path.dirname(fileURLToPath(import.meta.url))
+// 课程等学习数据在独立的数据目录中（见 lib/data-dir.mjs），产物也写回数据目录
+const data = dataPaths(requireDataDir())
+const { site } = readDataConfig(data.dir)
+setSite(site)
+const coursesDir = data.courses
+const VIRTUAL = 'virtual:lod-content'
+const RESOLVED = '\0' + VIRTUAL
+
+/** 把课程内容作为虚拟模块提供给网页；开发时课程文件变化后自动刷新。 */
+function lodContent() {
+  return {
+    name: 'lod-content',
+    resolveId(id) {
+      if (id === VIRTUAL) return RESOLVED
+    },
+    load(id) {
+      if (id !== RESOLVED) return
+      const { courses, pages, search, broken } = buildContent(coursesDir)
+      if (broken.length) this.error('教科书中有失效的站内链接：\n' + broken.join('\n'))
+      // 防止正文中的 </script> 截断内联脚本
+      const json = JSON.stringify({ courses, pages, search, site }).replace(/<\/(script)/gi, '<\\/$1')
+      return `export default ${json}`
+    },
+    configureServer(server) {
+      server.watcher.add(coursesDir)
+      const reload = (file) => {
+        if (!path.resolve(file).startsWith(coursesDir) || !file.endsWith('.md')) return
+        const mod = server.moduleGraph.getModuleById(RESOLVED)
+        if (mod) server.moduleGraph.invalidateModule(mod)
+        server.ws.send({ type: 'full-reload' })
+      }
+      server.watcher.on('change', reload).on('add', reload).on('unlink', reload)
+    },
+  }
+}
+
+/** 网页上可能出现的全部文字：课程内容、界面文字、ASCII 可见字符 */
+function allText() {
+  const { courses, pages } = buildContent(coursesDir)
+  const appDir = path.join(root, 'app')
+  const ui = fs
+    .readdirSync(appDir)
+    .filter((f) => /\.(jsx?|html)$/.test(f))
+    .map((f) => fs.readFileSync(path.join(appDir, f), 'utf8'))
+    .join('')
+  let ascii = ''
+  for (let c = 0x20; c < 0x7f; c++) ascii += String.fromCharCode(c)
+  // 修订记录中旧版本的文字（修改前的原文、已删除的内容）也会显示，一并计入
+  const old = (p) => (p.rev ? p.rev.versions.flatMap((v) => [...v.modified.map((x) => x.old), ...v.deleted.flatMap((x) => x.old)]) : [])
+  const text = (h) => h.replace(/<[^>]+>/g, '')
+  return JSON.stringify(courses) + Object.values(pages).map((p) => text(p.html) + old(p).map(text).join('')).join('') + ui + ascii + '“”‘’—…·'
+}
+
+/** 每套字体生成 fonts/<key>.js，只含网页用到的字；网页选用某套字体时才加载对应文件。 */
+function lodFonts() {
+  const cache = new Map()
+  return {
+    name: 'lod-fonts',
+    async generateBundle() {
+      const text = allText()
+      for (const key of Object.keys(FONT_SETS)) {
+        const { js } = await buildFontScript(key, text)
+        this.emitFile({ type: 'asset', fileName: `fonts/${key}.js`, source: js })
+      }
+    },
+    configureServer(server) {
+      server.watcher.on('change', () => cache.clear())
+      server.middlewares.use(async (req, res, next) => {
+        const m = /^\/fonts\/(\w+)\.js$/.exec(req.url || '')
+        if (!m || !FONT_SETS[m[1]]) return next()
+        if (!cache.has(m[1])) cache.set(m[1], (await buildFontScript(m[1], allText())).js)
+        res.setHeader('Content-Type', 'text/javascript; charset=utf-8')
+        res.end(cache.get(m[1]))
+      })
+    },
+  }
+}
+
+export default defineConfig({
+  root: path.join(root, 'app'),
+  base: './',
+  publicDir: path.join(coursesDir, 'public'),
+  server: { port: 5173, fs: { allow: [root, data.dir] } },
+  plugins: [react(), lodContent(), lodFonts(), viteSingleFile()],
+  cacheDir: path.join(data.cache, 'vite'),
+  build: { outDir: data.dist, emptyOutDir: true, reportCompressedSize: false },
+  logLevel: process.env.LOD_QUIET ? 'warn' : 'info',
+})
