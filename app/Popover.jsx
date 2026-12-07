@@ -104,6 +104,8 @@ export function TipLayer() {
     const show = (e) => {
       // data-tip-narrow：只在窄屏（按钮只剩图标）时显示
       const el = e.target.closest?.('[data-tip], [data-tip-narrow]')
+      // 点击后由脚本移入的焦点（如打开查看器时聚焦关闭按钮）不显示提示；用键盘移入时才显示
+      if (e.type === 'focusin' && el && !el.matches(':focus-visible')) return
       const text = el && (el.dataset.tip || (innerWidth <= NARROW ? el.dataset.tipNarrow : ''))
       if (el === target && text) return
       clearTimeout(timer)

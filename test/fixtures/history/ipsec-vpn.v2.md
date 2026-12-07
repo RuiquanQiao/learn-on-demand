@@ -126,3 +126,11 @@ IPsec 是网络层 VPN 的经典方案，但并非唯一方案。不少机构的
 - **隧道模式和运输模式的区别**：隧道模式加密整个原始数据报并加新 IP 首部，用于网关场景；运输模式只保护载荷，用于主机之间。
 - **IPsec 如何防止重放**：ESP 首部中的序号，接收方拒绝重复的序号。
 :::
+
+![示例实物照片：一台路由器](/images/computer-networks-router.jpg "示例图片，由测试脚本生成，仅用于测试")
+
+ESP 首部的手推草稿如下。
+
+<Scan src="/scans/computer-networks-ipsec-vpn-2026-12-07-1.jpg" title="ESP 首部字段的手推草稿" date="2026-12-07" />
+
+<Scan src="/scans/computer-networks-ipsec-vpn-2026-12-07-2.jpg" title="这是一段刻意写得非常长的手稿说明，用来检查缩略图按钮与查看器顶栏在窄屏时不会超出容器：IPsecSecurityAssociationDatabaseSequenceNumberAntiReplayWindow" date="2026-12-07" />

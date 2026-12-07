@@ -11,6 +11,7 @@ import { ProgressPage, Toaster } from './Progress.jsx'
 import { RevisionButton, RevisionPanel } from './Revisions.jsx'
 import { ShareButton } from './ShareMenu.jsx'
 import { TipLayer } from './Popover.jsx'
+import ImageViewer from './ImageViewer.jsx'
 import { IconSearch, IconSun, IconMoon, IconMenu, IconType } from './icons.jsx'
 
 function scrollToAnchor(anchor) {
@@ -167,6 +168,7 @@ export default function App() {
       {settingsOpen && <SettingsPanel settings={settings} update={update} course={course} onClose={() => setSettingsOpen(false)} />}
       {sectionRoute && <RevisionPanel key={sectionRoute} route={sectionRoute} />}
       <Toaster />
+      <ImageViewer />
       <TipLayer />
       {searchOpen && <Search index={content.search} onClose={() => setSearchOpen(false)} />}
     </div>

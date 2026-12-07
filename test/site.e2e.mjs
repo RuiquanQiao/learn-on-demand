@@ -397,6 +397,7 @@ test('提示气泡：图标按钮悬停时显示自定义提示；窄屏时只�
       return { innerWidth, under: e && (e.className.baseVal ?? e.className) }
     }))
     await page.mouse.move(0, 300)
+    await page.keyboard.press('Shift') // 先按一次键，使随后的聚焦算作键盘操作（:focus-visible），才会显示提示
     await page.focus('.lod-share-btn')
     await page.waitForSelector('.lod-tip')
   }

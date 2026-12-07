@@ -7,6 +7,8 @@
 //   lod check                             检查课程文件是否符合约定
 //   lod build                             构建网页（数据目录下的 dist/ 与 local-site/）
 //   lod dev                               启动开发服务器（仅供 agent 检查界面）
+//   lod image <照片> <目标>               整理照片放进 courses/public/<目标>（摆正、缩小、去掉元数据）
+//   lod skill                             把本工具的 skill 复制到数据目录的 .claude/skills（云端会话使用）
 // 任何命令都可加 --data <目录> 指定数据目录。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -72,8 +74,44 @@ function init() {
     gc = JSON.parse(fs.readFileSync(g, 'utf8'))
   } catch {}
   writeJson(g, { ...gc, data: dir.replace(/\\/g, '/') })
+  syncSkill(dir)
   console.log(`${fresh ? '已新建' : '已登记'}学习数据目录：${dir}`)
   console.log(`已设为默认数据目录（${g}）。在任何文件夹中提问，知识都会归档到这里。`)
+}
+
+/** 把 skill 复制进数据目录：云端会话（如手机上的 Claude Code）只有仓库里的文件，没有本机全局安装的 skill */
+function syncSkill(dir) {
+  const src = path.join(root, 'skills', 'learn-on-demand', 'SKILL.md')
+  const dest = path.join(dir, '.claude', 'skills', 'learn-on-demand', 'SKILL.md')
+  const text = fs.readFileSync(src, 'utf8')
+  if (fs.existsSync(dest) && fs.readFileSync(dest, 'utf8') === text) return false
+  fs.mkdirSync(path.dirname(dest), { recursive: true })
+  fs.writeFileSync(dest, text, 'utf8')
+  return true
+}
+
+function dataDirOrExit() {
+  const found = locateDataDir({ flag })
+  if (!found) {
+    console.error('未找到学习数据目录。运行 lod init <目录> 新建或登记。')
+    process.exit(1)
+  }
+  return found.dir
+}
+
+async function image() {
+  const max = Number(takeOption(args, '--max')) || undefined
+  const [src, target] = args
+  if (!src || !target) {
+    console.error('用法：lod image <照片> <目标>，目标为 courses/public 下的路径，例如 scans/linear-algebra-eigen-1.jpg')
+    process.exit(2)
+  }
+  const rel = target.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^courses\/public\//, '').replace(/\.[a-z0-9]+$/i, '') + '.jpg'
+  const dest = path.join(dataPaths(dataDirOrExit()).courses, 'public', rel)
+  const { prepareImage } = await import('../lib/image.mjs')
+  const r = await prepareImage(path.resolve(src), dest, { max })
+  console.log(`已保存：${dest}（${r.width}×${r.height}，${Math.round(r.bytes / 1024)} KB）`)
+  console.log(`正文中引用：/${rel}`)
 }
 
 function where() {
@@ -95,6 +133,11 @@ if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') {
   init()
 } else if (cmd === 'where') {
   where()
+} else if (cmd === 'image') {
+  await image()
+} else if (cmd === 'skill') {
+  const dir = dataDirOrExit()
+  console.log(syncSkill(dir) ? `已更新 ${path.join(dir, '.claude', 'skills', 'learn-on-demand', 'SKILL.md')}` : 'skill 已是最新版本。')
 } else if (SCRIPTS[cmd] || cmd === 'dev') {
   const found = locateDataDir({ flag })
   if (found) process.env.LOD_DATA = found.dir

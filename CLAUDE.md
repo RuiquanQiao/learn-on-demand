@@ -28,6 +28,19 @@
 - 读者打开某节时，浏览器记下当时的版本号（localStorage `lod-seen`）；之后本节被修订，再次打开时默认对比上次阅读时的版本，选择「标为已读」后不再提示。
 - 数据仓库的 CI 中 checkout 须 `fetch-depth: 0`，否则没有历史版本。产品测试用 `test/make-fixture.mjs` 生成带历史的示例数据仓库 `.cache/fixture-data`。
 
+## 图片与原始手稿
+
+- 图片、手稿照片、演示文件放在数据目录的 `courses/public/` 下（`images/`、`scans/`、`demos/`），正文用以 `/` 开头的路径引用，构建时改为相对路径，双击打开的本地网页与线上网页都能找到。`lod check` 检查引用的文件是否存在。
+- 单独成段的图片渲染为带图注的 figure（`![图注](/images/x.jpg "出处与许可")`，出处写进图注，不保留 `title` 属性），可点击放大。
+- `<Scan src="/scans/x.jpg" title="说明" date="YYYY-MM-DD" />` 渲染为原始手稿入口（缩略图加说明的按钮）。手写推导的识别由 agent 自带的视觉能力完成，不接其他识别工具。
+- 点开后由 `app/ImageViewer.jsx` 全屏查看：同一节的所有图片为一组，左右键切换，可切换实际大小，Esc 或点击背景关闭，焦点回到入口。
+- `lod image <照片> <目标>` 用 sharp 整理照片：按拍摄方向摆正、长边缩到 2000 像素、转 JPEG、去掉含拍摄地点的元数据。
+
+## 云端会话（手机上的 Claude Code）
+
+- 云端会话只有仓库里的文件，没有本机全局安装的 skill。`lod skill`（`lod init` 与数据仓库的 `npm install` 也会执行）把 skill 复制到数据目录的 `.claude/skills/learn-on-demand/`，随数据仓库提交。
+- 手机上发来的照片由 Claude Code 存为文件（通常在 `~/.claude/uploads/` 下），agent 用 `lod image` 存进数据目录。
+
 ## 分享与导出
 
 - 节页面与课程首页的顶栏右侧有「分享」按钮与菜单（`app/ShareMenu.jsx`）：复制链接（配置了线上网址时一律给线上网址）、导出为 Markdown（本节，或整门课程按目录合并）、打印或导出为 PDF（仅节页面，调用浏览器打印）。
