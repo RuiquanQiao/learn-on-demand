@@ -214,6 +214,8 @@ test('窄屏：表格中有不能断行的长路径时，其他列不被挤成�
   })
   assert.ok(r.chars >= 4, `最窄的单元格只容得下 ${r.chars.toFixed(1)} 个字`)
   assert.equal(r.hscroll, false, '表格不应撑出整页的横向滚动')
+  // 窄屏正文左对齐：两端对齐会把含长数字、英文的行拉出很大的字间空隙
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.lod-doc p')).textAlign), 'left')
   await page.close()
 })
 

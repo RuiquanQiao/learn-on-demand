@@ -4,6 +4,7 @@
   "private": true,
   "description": "按需学习：在任何项目中向 AI 提问，知识编进个人教科书，生成可离线阅读的网页。",
   "type": "module",
+  "repository": "github:RuiquanQiao/learn-on-demand",
   "bin": {
     "lod": "bin/lod.mjs"
   },
@@ -13,6 +14,7 @@
     "app",
     "scripts",
     "skills",
+    "templates",
     "vite.config.mjs"
   ],
   "scripts": {

@@ -603,6 +603,10 @@ kbd {
 .lod-stub-note p { margin: 0; }
 
 .lod-doc { text-align: justify; hyphens: auto; }
+/* 窄屏一行只有十几个字，两端对齐会把含长数字、英文的行拉出很大的字间空隙，改为左对齐 */
+@media (max-width: 640px) {
+  .lod-doc, .lod-abstract p:not(.lod-abstract-title) { text-align: left; }
+}
 .lod-doc > p { margin: 0 0 0.9em; text-indent: 2em; }
 .lod-doc h2, .lod-doc h3, .lod-doc h4 { font-family: var(--head); font-weight: 700; line-height: 1.45; text-align: left; scroll-margin-top: calc(var(--top-h) + var(--sub-h) + 16px); }
 .lod-doc h2 { font-size: 1.3em; margin: 2em 0 0.8em; }

@@ -67,7 +67,23 @@ function init() {
     )
   }
   const ignore = path.join(dir, '.gitignore')
-  if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, 'node_modules/\n.cache/\ndist/\nlocal-site/\n', 'utf8')
+  if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, 'node_modules/\n.cache/\ndist/\nlocal-site/\npackage-lock.json\n', 'utf8')
+  // 依赖本工具的 package.json：npm install 后即可运行 npx lod，并把 skill 复制进数据目录
+  const pkg = path.join(dir, 'package.json')
+  if (!fs.existsSync(pkg))
+    writeJson(pkg, {
+      name: path.basename(dir).toLowerCase().replace(/[^a-z0-9-]+/g, '-') || 'learning',
+      private: true,
+      description: '个人教科书（学习数据），由 learn-on-demand 构建为网页。',
+      scripts: { build: 'lod build', check: 'lod check', outline: 'lod outline', postinstall: 'lod skill' },
+      dependencies: { 'learn-on-demand': 'github:RuiquanQiao/learn-on-demand' },
+    })
+  // 推送到 GitHub 后自动构建并发布网页（GitHub Pages）
+  const workflow = path.join(dir, '.github', 'workflows', 'pages.yml')
+  if (!fs.existsSync(workflow)) {
+    fs.mkdirSync(path.dirname(workflow), { recursive: true })
+    fs.copyFileSync(path.join(root, 'templates', 'data', '.github', 'workflows', 'pages.yml'), workflow)
+  }
   const g = globalConfigPath()
   let gc = {}
   try {
@@ -77,6 +93,12 @@ function init() {
   syncSkill(dir)
   console.log(`${fresh ? '已新建' : '已登记'}学习数据目录：${dir}`)
   console.log(`已设为默认数据目录（${g}）。在任何文件夹中提问，知识都会归档到这里。`)
+  if (fresh) {
+    console.log('\n接下来：')
+    console.log(`  1. cd "${dir}" && npm install`)
+    console.log('  2. 补充 profile.md（读者画像），agent 按它决定写作深浅')
+    console.log('  3. 建为 Git 仓库并推送到 GitHub，在仓库的 Settings → Pages 中把 Source 设为 GitHub Actions，即可获得线上网址')
+  }
 }
 
 /** 把 skill 复制进数据目录：云端会话（如手机上的 Claude Code）只有仓库里的文件，没有本机全局安装的 skill */
