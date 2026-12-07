@@ -204,6 +204,19 @@ test('窄屏：手稿入口与超长说明不超出正文；查看器顶栏不�
   await page.close()
 })
 
+test('窄屏：表格中有不能断行的长路径时，其他列不被挤成每行一两个字', async () => {
+  const { page } = await open(VPN, { width: 360, height: 700 })
+  const r = await page.evaluate(() => {
+    const t = [...document.querySelectorAll('.lod-doc table')].find((t) => t.textContent.includes('settings.json'))
+    const fs = parseFloat(getComputedStyle(t).fontSize)
+    const narrowest = Math.min(...[...t.querySelectorAll('td, th')].map((c) => c.getBoundingClientRect().width))
+    return { chars: narrowest / fs, hscroll: document.documentElement.scrollWidth > innerWidth }
+  })
+  assert.ok(r.chars >= 4, `最窄的单元格只容得下 ${r.chars.toFixed(1)} 个字`)
+  assert.equal(r.hscroll, false, '表格不应撑出整页的横向滚动')
+  await page.close()
+})
+
 test('深色模式下手稿入口可见；打印时不显示手稿入口与查看器', async () => {
   const { page } = await open(VPN, { dark: true })
   const dark = await page.evaluate(() => {

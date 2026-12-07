@@ -134,3 +134,8 @@ ESP 首部的手推草稿如下。
 <Scan src="/scans/computer-networks-ipsec-vpn-2026-12-07-1.jpg" title="ESP 首部字段的手推草稿" date="2026-12-07" />
 
 <Scan src="/scans/computer-networks-ipsec-vpn-2026-12-07-2.jpg" title="这是一段刻意写得非常长的手稿说明，用来检查缩略图按钮与查看器顶栏在窄屏时不会超出容器：IPsecSecurityAssociationDatabaseSequenceNumberAntiReplayWindow" date="2026-12-07" />
+
+| 层 | 位置 | 管哪里 |
+| --- | --- | --- |
+| 用户设置 | `%USERPROFILE%\.claude\settings.json` | 本机所有项目 |
+| 托管设置 | 由组织统一下发（`managed-settings.json` 等） | 组织内所有人 |

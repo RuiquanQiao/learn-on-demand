@@ -645,6 +645,9 @@ kbd {
 }
 .lod-doc thead th { border-bottom: 0.8px solid var(--rule); font-family: var(--head); font-weight: 700; }
 .lod-doc th, .lod-doc td { padding: 6px 14px; vertical-align: top; }
+/* 窄屏时，含不能断行的长路径的列不应把其他列挤成每行一两个字：每格至少容纳约 4 个字，放不下时表格自身横向滚动 */
+.lod-doc th, .lod-doc td { min-width: calc(4em + 28px); }
+.lod-doc td code { overflow-wrap: anywhere; }
 
 /* 公式 */
 .lod-doc mjx-container[display='true'] { display: block; margin: 1em 0; text-align: center; overflow-x: auto; overflow-y: hidden; }
