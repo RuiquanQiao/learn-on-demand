@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { locateDataDir, readDataConfig, dataPaths, globalConfigPath, CONFIG_FILE } from '../lib/data-dir.mjs'
+import { syncSkill, skillCopyPath } from '../lib/skill.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SCRIPTS = { outline: 'outline.mjs', scaffold: 'scaffold.mjs', check: 'check.mjs', build: 'build.mjs' }
@@ -101,17 +102,6 @@ function init() {
   }
 }
 
-/** 把 skill 复制进数据目录：云端会话（如手机上的 Claude Code）只有仓库里的文件，没有本机全局安装的 skill */
-function syncSkill(dir) {
-  const src = path.join(root, 'skills', 'learn-on-demand', 'SKILL.md')
-  const dest = path.join(dir, '.claude', 'skills', 'learn-on-demand', 'SKILL.md')
-  const text = fs.readFileSync(src, 'utf8')
-  if (fs.existsSync(dest) && fs.readFileSync(dest, 'utf8') === text) return false
-  fs.mkdirSync(path.dirname(dest), { recursive: true })
-  fs.writeFileSync(dest, text, 'utf8')
-  return true
-}
-
 function dataDirOrExit() {
   const found = locateDataDir({ flag })
   if (!found) {
@@ -159,7 +149,7 @@ if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') {
   await image()
 } else if (cmd === 'skill') {
   const dir = dataDirOrExit()
-  console.log(syncSkill(dir) ? `已更新 ${path.join(dir, '.claude', 'skills', 'learn-on-demand', 'SKILL.md')}` : 'skill 已是最新版本。')
+  console.log(syncSkill(dir) ? `已更新 ${skillCopyPath(dir)}` : 'skill 已是最新版本。')
 } else if (SCRIPTS[cmd] || cmd === 'dev') {
   const found = locateDataDir({ flag })
   if (found) process.env.LOD_DATA = found.dir

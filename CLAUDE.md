@@ -38,7 +38,7 @@
 
 ## 云端会话（手机上的 Claude Code）
 
-- 云端会话只有仓库里的文件，没有本机全局安装的 skill。`lod skill`（`lod init` 与数据仓库的 `npm install` 也会执行）把 skill 复制到数据目录的 `.claude/skills/learn-on-demand/`，随数据仓库提交。
+- 云端会话只有仓库里的文件，没有本机全局安装的 skill。`lod skill`（`lod init` 与数据仓库的 `npm install` 也会执行）把 skill 复制到数据目录的 `.claude/skills/learn-on-demand/`，随数据仓库提交。用 `npm install <包>` 更新本工具时 npm 不运行数据仓库的 postinstall，副本不会更新，所以 `lod check` 在副本过期（或有 package.json 却缺少副本）时提醒运行 `lod skill`（`lib/skill.mjs`）。
 - 手机上发来的照片由 Claude Code 存为文件（通常在 `~/.claude/uploads/` 下），agent 用 `lod image` 存进数据目录。
 
 ## 分享与导出

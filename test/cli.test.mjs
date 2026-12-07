@@ -37,3 +37,25 @@ test('lod init 生成课程目录、配置、读者画像、package.json、发�
   assert.equal(fs.readFileSync(path.join(dir, 'profile.md'), 'utf8'), '我的画像')
   assert.equal(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'), '{"name":"keep"}')
 })
+
+test('lod check：数据目录中的 skill 副本过期或缺失时给出提醒，检查仍算通过；lod skill 更新后提醒消失', () => {
+  const dir = tmpDir()
+  fs.mkdirSync(path.join(dir, 'courses'))
+  fs.writeFileSync(path.join(dir, 'lod.config.json'), '{}')
+  const check = () => execFileSync(process.execPath, ['bin/lod.mjs', 'check', '--data', dir], { encoding: 'utf8' })
+  const copy = path.join(dir, '.claude', 'skills', 'learn-on-demand', 'SKILL.md')
+
+  // 没有 package.json：不是用 npm 安装本工具的数据仓库，缺少副本不提醒
+  assert.doesNotMatch(check(), /提醒/)
+
+  fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"x"}')
+  assert.match(check(), /提醒：数据目录中没有 skill 副本[\s\S]*npx lod skill/)
+
+  execFileSync(process.execPath, ['bin/lod.mjs', 'skill', '--data', dir])
+  assert.doesNotMatch(check(), /提醒/)
+
+  fs.writeFileSync(copy, fs.readFileSync(copy, 'utf8') + '\n旧版规则\n')
+  const out = check() // 退出码为 0，否则 execFileSync 会抛出
+  assert.match(out, /提醒：数据目录中的 skill 副本与已安装的 learn-on-demand 不一致/)
+  assert.match(out, /通过：/)
+})
