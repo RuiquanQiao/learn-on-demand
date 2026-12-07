@@ -94,18 +94,21 @@ export function Gallery({ courses }) {
   )
 }
 
+/** 课程正文的 lang 属性：英文课程为 en，中文课程沿用页面的 zh-CN。 */
+const langOf = (course) => (course.lang === 'en' ? 'en' : undefined)
+
 export function CourseHome({ course }) {
   return (
     <article className="lod-page lod-course">
       <header className="lod-maketitle">
-        <h1>{course.title}</h1>
+        <h1 lang={langOf(course)}>{course.title}</h1>
         {course.basis && <p className="lod-mt-line">大纲依据：{course.basis}</p>}
         <p className="lod-mt-line">{formatDate(course.lastUpdated || course.created)}</p>
       </header>
       {course.description && (
         <section className="lod-abstract" aria-label="简介">
           <p className="lod-abstract-title">简介</p>
-          <p>{course.description}</p>
+          <p lang={langOf(course)}>{course.description}</p>
         </section>
       )}
       <dl className="lod-meta">
@@ -145,7 +148,7 @@ export function ChapterHome({ course, chapter }) {
     <article className="lod-page lod-chapter">
       <header className="lod-chapter-head">
         <p className="lod-chapter-label">第 {chapter.number} 章</p>
-        <h1>{chapter.title}</h1>
+        <h1 lang={langOf(course)}>{chapter.title}</h1>
       </header>
       <div className="lod-toc">
         {chapter.sections.map((s) => (
@@ -173,7 +176,7 @@ export function SectionPage({ course, chapter, section, html }) {
           第 {chapter.number} 章　{chapter.title}
         </a>
       </p>
-      <h1 className="lod-sec-title">
+      <h1 className="lod-sec-title" lang={langOf(course)}>
         <span className="lod-hnum">{section.number}</span>
         {section.title}
       </h1>
@@ -184,7 +187,7 @@ export function SectionPage({ course, chapter, section, html }) {
           <p>在 Claude Code 中提出与本节相关的问题后，内容将编写在此处。</p>
         </div>
       )}
-      <div className="lod-doc" ref={docRef} dangerouslySetInnerHTML={{ __html: html }} />
+      <div className="lod-doc" lang={langOf(course)} ref={docRef} dangerouslySetInnerHTML={{ __html: html }} />
       <KnowledgePoints route={route} section={section} docRef={docRef} html={html} />
       <RevisionMarks route={route} docRef={docRef} html={html} />
 

@@ -12,5 +12,15 @@ sources:
     edition: 第 8 版
     year: 2021
     toc: https://www.pearson.com/en-us/subject-catalog/p/computer-networking/P200000003334/9780135928615
+  rfc-4301:
+    title: Security Architecture for the Internet Protocol
+    authors: S. Kent, K. Seo
+    edition: RFC 4301
+    year: 2005
+  rfc-4303:
+    title: IP Encapsulating Security Payload (ESP)
+    authors: S. Kent
+    edition: RFC 4303
+    year: 2005
 ---
 

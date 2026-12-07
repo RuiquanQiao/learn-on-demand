@@ -202,3 +202,24 @@ test('check：已编写的节中，每个二级小标题须有知识点 ID，格
   assert.ok(problems.some((p) => p.includes('security/vpn.md') && p.includes('「dup」在本节内重复')))
   assert.ok(!problems.some((p) => p.includes('「有 ID」')))
 })
+
+test('课程语言：scaffold 写入 lang，构建默认 zh，check 拒绝未知语言', () => {
+  const dir = tmpDir()
+  scaffold(outline, dir)
+  assert.equal(buildContent(dir).courses[0].lang, 'zh')
+
+  const en = tmpDir()
+  scaffold({ ...outline, lang: 'en' }, en)
+  assert.equal(loadCourse(en, 'networks').lang, 'en')
+  assert.equal(buildContent(en).courses[0].lang, 'en')
+  assert.deepEqual(checkCourses(en).problems.filter((p) => p.includes('lang')), [])
+
+  const index = path.join(en, 'networks', 'index.md')
+  fs.writeFileSync(index, fs.readFileSync(index, 'utf8').replace(/^lang: .*$/m, 'lang: english'))
+  assert.ok(checkCourses(en).problems.some((p) => p.includes('lang 只能是')))
+})
+
+test('formatRef：英文课程用英文标点，书名加直引号', () => {
+  const course = { lang: 'en', sources: { doc: { title: 'Claude Code documentation', authors: 'Anthropic', edition: 'accessed December 2026' } } }
+  assert.equal(formatRef(course, { source: 'doc', loc: 'Docs: Hooks', note: 'not verified' }), 'Anthropic, "Claude Code documentation", accessed December 2026, Docs: Hooks (not verified)')
+})

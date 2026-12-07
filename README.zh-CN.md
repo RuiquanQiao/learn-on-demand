@@ -103,7 +103,7 @@ learning/
 ├─ profile.md               # 读者画像：讲到多深、用什么类比
 ├─ courses/
 │  ├─ computer-networks/
-│  │  ├─ index.md           # 课程名、主题色与字体、参考教材
+│  │  ├─ index.md           # 课程名、主题色、字体、正文语言、参考教材
 │  │  └─ security/
 │  │     ├─ index.md
 │  │     └─ ipsec-vpn.md    # 每节一个文件

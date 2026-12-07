@@ -551,7 +551,10 @@ kbd {
 .lod-abstract-title { text-align: center; font-family: var(--head); margin: 0 0 6px; }
 .lod-abstract p:not(.lod-abstract-title) { margin: 0; text-indent: 2em; text-align: justify; }
 .lod-meta { margin: 0 0 36px; font-size: 15px; }
-.lod-meta > div { display: flex; gap: 1em; }
+/* 多条参考各占一行：dt 在第一列，所有 dd 排在第二列 */
+.lod-meta > div { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1em; }
+.lod-meta dt { grid-column: 1; }
+.lod-meta dd { grid-column: 2; }
 .lod-meta dt { flex: none; font-family: var(--head); }
 .lod-meta dd { margin: 0; color: var(--ink-2); }
 .lod-toc-title { font-family: var(--head); font-size: 22px; margin: 0 0 16px; }
@@ -608,6 +611,10 @@ kbd {
   .lod-doc, .lod-abstract p:not(.lod-abstract-title) { text-align: left; }
 }
 .lod-doc > p { margin: 0 0 0.9em; text-indent: 2em; }
+/* 英文正文：段首不缩进（以段距分段），断词由 lang=en 启用 */
+.lod-doc:lang(en) > p, .lod-abstract p:lang(en) { text-indent: 0; }
+/* 两端对齐时只拉宽英文单词间距，不把夹在英文中的中文注释逐字拉开 */
+.lod-doc:lang(en), .lod-abstract p:lang(en) { hyphens: auto; text-justify: inter-word; }
 .lod-doc h2, .lod-doc h3, .lod-doc h4 { font-family: var(--head); font-weight: 700; line-height: 1.45; text-align: left; scroll-margin-top: calc(var(--top-h) + var(--sub-h) + 16px); }
 .lod-doc h2 { font-size: 1.3em; margin: 2em 0 0.8em; }
 .lod-doc h3 { font-size: 1.1em; margin: 1.6em 0 0.6em; }
@@ -1133,6 +1140,8 @@ kbd {
 .lod-doc > .lod-kp-sec:first-child { padding-top: 0; }
 /* rail 占 30px 高度（吸附时才不会伸出所在的知识点），紧随其后的块上移 30px 与它重叠；rail 本身不接收点击 */
 .lod-doc .lod-kp-rail + * { margin-top: -30px; }
+/* 状态按钮放进副栏（rail 隐藏）或打印时，没有可重叠的 rail，紧随其后的块不再上移 */
+:root[data-kp-mode='bar'] .lod-doc .lod-kp-rail + * { margin-top: 0; }
 /* 打开状态菜单时，整个知识点显示浅底色，标明菜单作用的范围 */
 .lod-kp-sec::before {
   content: '';
@@ -1345,6 +1354,7 @@ kbd {
   .lod-page { max-width: none; }
   .lod-doc .lod-rev-add::before, .lod-doc .lod-rev-mod::before { display: none; }
   .lod-kp-sec::before { display: none; }
+  .lod-doc .lod-kp-rail + * { margin-top: 0; }
   .lod-doc h2, .lod-doc h3 { break-after: avoid; }
   .lod-figure, .lod-demo, .lod-callout, table, pre { break-inside: avoid; }
   .lod-demo figcaption a::after { content: '（' attr(data-online) '）'; }

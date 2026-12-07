@@ -311,3 +311,17 @@ test('三级亮度：课程卡片每节一格，未编写、已编写、已学�
   assert.deepEqual(errors, [])
   await page.close()
 })
+
+test('状态按钮放进副栏时（窄屏），小标题不再上移去重叠隐藏的按钮：节标题与第一个小标题、相邻知识点之间留有间距', async () => {
+  const { page } = await open(VPN, { width: 390 })
+  await page.waitForFunction(() => document.documentElement.dataset.kpMode === 'bar')
+  const r = await page.evaluate(() => {
+    const h1 = document.querySelector('.lod-sec-title').getBoundingClientRect()
+    const hs = [...document.querySelectorAll('.lod-doc .lod-kp-sec > h2')].map((h) => h.getBoundingClientRect())
+    const prevEnd = [...document.querySelectorAll('.lod-doc .lod-kp-sec')].slice(1).map((s) => s.previousElementSibling.getBoundingClientRect().bottom)
+    return { first: hs[0].top - h1.bottom, between: hs.slice(1).map((h, i) => h.top - prevEnd[i]) }
+  })
+  assert.ok(r.first >= 16, `节标题与第一个小标题之间应至少 16px，实为 ${Math.round(r.first)}px`)
+  for (const g of r.between) assert.ok(g >= 24, `相邻知识点之间应至少 24px，实为 ${Math.round(g)}px`)
+  await page.close()
+})

@@ -407,3 +407,37 @@ test('提示气泡：图标按钮悬停时显示自定义提示；窄屏时只�
   assert.deepEqual(errors, [])
   await page.close()
 })
+
+test('课程首页：多条其他参考上下排列，宽屏与窄屏都不超出正文', async () => {
+  for (const width of [1440, 390]) {
+    const { page } = await open('#/computer-networks', { width })
+    await page.waitForSelector('.lod-meta dd')
+    const r = await page.evaluate(() => {
+      const dds = [...document.querySelectorAll('.lod-meta div:first-child dd')].map((d) => d.getBoundingClientRect())
+      const box = document.querySelector('.lod-course').getBoundingClientRect()
+      return { n: dds.length, lefts: new Set(dds.map((d) => Math.round(d.left))).size, stacked: dds.every((d, i) => i === 0 || d.top >= dds[i - 1].bottom - 1), inside: dds.every((d) => d.right <= box.right + 1), scroll: document.documentElement.scrollWidth > innerWidth }
+    })
+    assert.ok(r.n >= 2, `其他参考应有至少 2 条，实为 ${r.n}`)
+    assert.equal(r.lefts, 1, `${width}px：各条参考应左对齐在同一列`)
+    assert.ok(r.stacked, `${width}px：各条参考应上下排列`)
+    assert.ok(r.inside && !r.scroll, `${width}px：参考不应超出正文`)
+    await page.close()
+  }
+})
+
+test('英文课程：正文 lang 为 en，段首不缩进，两端对齐只拉宽单词间距', async () => {
+  const { page } = await open('#/computer-networks/security/ipsec-vpn')
+  await page.waitForSelector('.lod-doc p')
+  const r = await page.evaluate(() => {
+    const doc = document.querySelector('.lod-doc')
+    const zh = { lang: doc.getAttribute('lang') }
+    doc.lang = 'en' // 示例课程为中文，这里把正文标为英文，检查英文正文的样式
+    const p = doc.querySelector('p'), s = getComputedStyle(p)
+    return { zh, indent: s.textIndent, hyphens: s.hyphens, justify: s.textJustify }
+  })
+  assert.equal(r.zh.lang, null, '中文课程不设 lang，沿用页面的 zh-CN')
+  assert.equal(r.indent, '0px')
+  assert.equal(r.hyphens, 'auto')
+  assert.equal(r.justify, 'inter-word')
+  await page.close()
+})

@@ -103,7 +103,7 @@ learning/
 ├─ profile.md               # reader profile: how deep, which analogies
 ├─ courses/
 │  ├─ computer-networks/
-│  │  ├─ index.md           # title, theme colour and typeface, textbook sources
+│  │  ├─ index.md           # title, theme colour, typeface, language, sources
 │  │  └─ security/
 │  │     ├─ index.md
 │  │     └─ ipsec-vpn.md    # one file per section
