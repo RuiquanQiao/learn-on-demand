@@ -30,14 +30,14 @@ const SEED = {
   ],
 }
 
-async function open(hash, { width = 1280, height = 900, seed = SEED, dark = false } = {}) {
+async function open(hash, { width = 1280, height = 900, seed = SEED, dark = false, motion = false } = {}) {
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   await page.emulateMediaFeatures([
     { name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' },
-    { name: 'prefers-reduced-motion', value: 'reduce' },
+    { name: 'prefers-reduced-motion', value: motion ? 'no-preference' : 'reduce' },
   ])
   await page.setViewport({ width, height })
   await page.goto(base + hash, { waitUntil: 'load' })
@@ -120,6 +120,38 @@ test('版图回放：拖到 12 月 1 日时第 6 章尚未出现、8.7 已编写
   await page.keyboard.press('Home')
   await page.click('.lod-fp-play')
   await until(page, () => document.querySelector('.lod-fp-week').textContent === '今天')
+  await page.close()
+})
+
+test('版图回放：按发生的时刻逐帧播放，显示时刻，版图从无到有；播完停在今天，中途可暂停', async () => {
+  const { page, errors } = await open('#/footprint', { motion: true })
+  const frames = []
+  await page.exposeFunction('__frame', (f) => frames.push(f))
+  await page.evaluate(() => {
+    const read = () => window.__frame({
+      week: document.querySelector('.lod-fp-week').textContent,
+      absent: document.querySelectorAll('.lod-fp-cell.is-absent').length,
+      cells: document.querySelectorAll('.lod-fp-cell').length,
+    })
+    new MutationObserver(read).observe(document.querySelector('.lod-fp-map'), { subtree: true, childList: true, characterData: true, attributes: true })
+  })
+  await page.click('.lod-fp-play')
+  assert.equal(await page.$eval('.lod-fp-play', (b) => b.getAttribute('aria-pressed')), 'true')
+  await page.waitForFunction(() => document.querySelector('.lod-fp-play').getAttribute('aria-pressed') === 'false', { timeout: 15000 })
+  assert.equal(await page.$eval('.lod-fp-week', (e) => e.textContent), '今天')
+  assert.equal(await page.$$eval('.lod-fp-cell.is-absent', (c) => c.length), 0)
+  const timed = frames.filter((f) => /^\d\d:\d\d$/.test(f.week))
+  assert.ok(timed.length >= 3, `回放中显示时刻：${frames.map((f) => f.week).join(' ')}`)
+  const absents = [...new Set(timed.map((f) => f.absent))]
+  assert.ok(absents.length >= 3, `版图逐步出现：${absents.join(' ')}`)
+  assert.deepEqual(absents, [...absents].sort((a, b) => b - a), '只增不减')
+  // 暂停：停在当时所在的那一天
+  await page.click('.lod-fp-play')
+  await until(page, () => /^\d\d:\d\d$/.test(document.querySelector('.lod-fp-week').textContent))
+  await page.click('.lod-fp-play')
+  await until(page, () => document.querySelector('.lod-fp-play').getAttribute('aria-pressed') === 'false')
+  assert.doesNotMatch(await page.$eval('.lod-fp-week', (e) => e.textContent), /^\d\d:\d\d$/)
+  assert.deepEqual(errors, [])
   await page.close()
 })
 

@@ -5,7 +5,7 @@ import content from 'virtual:lod-content'
 import { href } from './route.js'
 import { useProgress } from './progress-store.js'
 import { dayKey } from '../lib/progress.mjs'
-import { journal, snapshot, dayRange, totals, courseStart } from '../lib/footprint.mjs'
+import { journal, snapshot, dayRange, totals, courseStart, courseStartAt, replayFrames, endOfDay } from '../lib/footprint.mjs'
 import { IconChevron } from './icons.jsx'
 
 const WEEK = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
@@ -14,9 +14,8 @@ const weekday = (day) => WEEK[new Date(`${day}T12:00:00`).getDay()]
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /* ---------- 版图：某天结束时每门课程、每一节的状态 ---------- */
-function CourseMap({ course, snap, day, today }) {
-  const start = courseStart(course, today)
-  const absent = !start || start > day
+function CourseMap({ course, snap, t }) {
+  const absent = courseStartAt(course) > t
   return (
     <li className={`lod-fp-course${absent ? ' is-absent' : ''}`} style={{ '--course': course.color }}>
       <a className="lod-fp-cname" href={href(course.slug)} tabIndex={absent ? -1 : undefined}>
@@ -46,7 +45,7 @@ function activity(days, entries) {
 }
 
 /* ---------- 时间轴：自绘滑块，可拖动、点击、用方向键逐日移动 ---------- */
-function Timeline({ days, index, onChange, acts }) {
+function Timeline({ days, index, pos = index, onChange, acts }) {
   const trackRef = useRef(null)
   const max = Math.max(1, ...acts.map((a) => Math.max(a.added, a.written, a.learned)))
   // 柱高按平方根缩放：一天新增几百节时，学会几个知识点的柱子仍然看得见
@@ -85,7 +84,7 @@ function Timeline({ days, index, onChange, acts }) {
       }}
     >
       {acts.map((a, i) => (
-        <span key={a.day} className={`lod-fp-day${i === index ? ' is-current' : ''}${i > index ? ' is-future' : ''}`}>
+        <span key={a.day} className={`lod-fp-day${i === index ? ' is-current' : ''}${i > pos ? ' is-future' : ''}`}>
           <span className="lod-fp-bars">
             <i className="is-added" style={{ height: `${h(a.added)}%` }} />
             <i className="is-written" style={{ height: `${h(a.written)}%` }} />
@@ -93,7 +92,7 @@ function Timeline({ days, index, onChange, acts }) {
           </span>
         </span>
       ))}
-      <span className="lod-fp-thumb" style={{ left: `${((index + 0.5) / days.length) * 100}%` }} aria-hidden="true" />
+      <span className="lod-fp-thumb" style={{ left: `${((pos + 0.5) / days.length) * 100}%` }} aria-hidden="true" />
     </div>
   )
 }
@@ -125,30 +124,45 @@ function stateText(snap) {
 function MapPanel({ entries, progress, today }) {
   const days = useMemo(() => dayRange(content.courses, progress, today), [progress, today])
   const [index, setIndex] = useState(days.length - 1)
-  const [playing, setPlaying] = useState(false)
+  // 回放按实际发生的时刻逐帧播放（新增、编写、学会的时刻，按 10 分钟归并），
+  // 只有几天的记录时也能看到版图一点点长出来；拖动或按键时按天查看。
+  const [frame, setFrame] = useState(null)
+  const frames = useMemo(() => (frame == null ? null : replayFrames(content.courses, progress)), [frame == null, progress])
+  const playing = frame != null
   const i = Math.min(index, days.length - 1)
-  const day = days[i]
-  const snap = useMemo(() => snapshot(content.courses, progress, day, today), [progress, day, today])
+  const t = playing ? frames[frame] : endOfDay(days[i])
+  const day = playing ? dayKey(new Date(t)) : days[i]
+  const di = playing ? Math.max(0, days.indexOf(day)) : i
+  const pos = playing ? di + Math.min(1, (t - new Date(`${day}T00:00`).getTime()) / 864e5) - 0.5 : i
+  const snap = useMemo(() => snapshot(content.courses, progress, t, today), [progress, t, today])
   const acts = useMemo(() => activity(days, entries), [days, entries])
   const courses = content.courses.filter((c) => courseStart(c, today))
-  const started = courses.filter((c) => courseStart(c, today) <= day).length
+  const started = courses.filter((c) => courseStartAt(c) <= t).length
   const s = stateText(snap)
 
   useEffect(() => {
     if (!playing) return
-    if (i >= days.length - 1) {
-      setPlaying(false)
+    if (frame >= frames.length - 1) {
+      setIndex(days.length - 1)
+      setFrame(null)
       return
     }
-    const t = setTimeout(() => setIndex(i + 1), days.length > 40 ? 160 : 650)
-    return () => clearTimeout(t)
-  }, [playing, i, days.length])
+    // 整段回放约 8 秒
+    const id = setTimeout(() => setFrame(frame + 1), Math.min(650, Math.max(60, 8000 / frames.length)))
+    return () => clearTimeout(id)
+  }, [playing, frame, frames, days.length])
 
   const play = () => {
-    if (playing) return setPlaying(false)
+    if (playing) {
+      setIndex(di)
+      return setFrame(null)
+    }
     if (reduceMotion()) return setIndex(days.length - 1)
-    if (i >= days.length - 1) setIndex(0)
-    setPlaying(true)
+    setFrame(0)
+  }
+  const hm = (ms) => {
+    const d = new Date(ms)
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
   }
 
   return (
@@ -156,7 +170,7 @@ function MapPanel({ entries, progress, today }) {
       <p className="lod-fp-state" aria-live="polite">
         <span className="lod-fp-date">
           {md(day)}
-          <span className="lod-fp-week">{day === today ? '今天' : weekday(day)}</span>
+          <span className="lod-fp-week">{playing ? hm(t) : day === today ? '今天' : weekday(day)}</span>
         </span>
         <span className="lod-fp-state-text">
           涉猎 {started} 门课程、{s.seen} 节；已编写 {s.written} 节；已学会或已掌握 {s.learned} 节
@@ -164,7 +178,7 @@ function MapPanel({ entries, progress, today }) {
       </p>
       <ul className="lod-fp-courses">
         {courses.map((c) => (
-          <CourseMap key={c.slug} course={c} snap={snap} day={day} today={today} />
+          <CourseMap key={c.slug} course={c} snap={snap} t={t} />
         ))}
       </ul>
       <div className="lod-fp-controls">
@@ -175,10 +189,11 @@ function MapPanel({ entries, progress, today }) {
         <div className="lod-fp-scale">
           <Timeline
             days={days}
-            index={i}
+            index={di}
+            pos={pos}
             acts={acts}
             onChange={(n) => {
-              setPlaying(false)
+              setFrame(null)
               setIndex(n)
             }}
           />
@@ -261,7 +276,8 @@ function Day({ e }) {
       label="新增"
       summary={
         <span>
-          {e.newCourses.length > 0 && (
+          {e.newCourses.length > 3 && `新开 ${e.newCourses.length} 门课程，共 ${e.addedCount - existing} 节`}
+          {e.newCourses.length > 0 && e.newCourses.length <= 3 && (
             <>
               新开 {e.newCourses.length} 门课程：
               {e.newCourses.map((c, k) => (
@@ -295,7 +311,26 @@ function Day({ e }) {
         </span>
       }
     >
-      {e.added.length > 0 ? <SectionLinks groups={e.added} /> : null}
+      {e.newCourses.length > 3 || e.added.length > 0 ? (
+        <>
+          {e.newCourses.length > 3 && (
+            <div className="lod-fp-group">
+              <span>新开课程</span>
+              <ul>
+                {e.opened.map(({ course: c, count }) => (
+                  <li key={c.slug}>
+                    <a href={href(c.slug)} className="lod-fp-cref" style={{ '--course': c.color }}>
+                      {c.title}
+                    </a>
+                    <span className="lod-fp-num">{count} 节</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {e.added.length > 0 && <SectionLinks groups={e.added} />}
+        </>
+      ) : null}
     </Row>
   )
   const written = (e.writtenCount > 0 || e.questions.length > 0) && (

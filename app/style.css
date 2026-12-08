@@ -1438,6 +1438,8 @@ kbd {
 .lod-fp-sum { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .lod-fp-cref { color: var(--course); font-weight: 600; }
 :root.dark .lod-fp-cref { color: color-mix(in oklab, var(--course) 55%, #ffffff); }
+.lod-fp-group a.lod-fp-cref { color: var(--course); }
+:root.dark .lod-fp-group a.lod-fp-cref { color: color-mix(in oklab, var(--course) 55%, #ffffff); }
 .lod-fp-more { display: inline-flex; align-items: center; gap: 3px; margin-left: 10px; padding: 0 6px; border: 0; border-radius: 4px; background: none; color: var(--ink-2); font-size: 13px; vertical-align: baseline; }
 .lod-fp-more:hover { background: var(--panel); color: var(--ink); }
 .lod-fp-detail { margin: 8px 0 4px; padding: 10px 14px; border-left: 2px solid var(--rule); font-size: 14px; display: grid; gap: 12px; }

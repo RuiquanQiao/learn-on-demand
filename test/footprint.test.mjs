@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { gitTimeline } from '../lib/timeline.mjs'
-import { journal, snapshot, totals, dayRange } from '../lib/footprint.mjs'
+import { journal, snapshot, totals, dayRange, replayFrames, courseStartAt } from '../lib/footprint.mjs'
 import { dayKey, emptyProgress, setStatus, sectionKey, pointKey, sectionLevel, levelTotals, parseProgress, STATUSES, POINT_STATUSES } from '../lib/progress.mjs'
 import { loadCourses } from '../lib/courses.mjs'
 
@@ -96,6 +96,8 @@ test('journal：每天的新增、编写（按学习目标 / 由提问引出）�
 
   const second = byDay[D2]
   assert.deepEqual(second.newCourses.map((c) => c.slug), ['c2'])
+  assert.deepEqual(second.opened.map((o) => [o.course.slug, o.count]), [['c2', 1]], '新开课程当天新增的节数')
+  assert.deepEqual(first.opened.map((o) => [o.course.slug, o.count]), [['c1', 3]])
   assert.equal(second.addedCount, 2)
   assert.deepEqual(second.added.map((g) => g.items.map((x) => x.section.slug)), [['d']])
   assert.equal(second.byQuestion, 1)
@@ -127,6 +129,32 @@ test('snapshot：任一天结束时各节的状态（尚未新增 / 未编写 / 
   assert.equal(s2.get('c1/ch/b').level, 'learned')
   assert.equal(s2.get('c1/ch/d').level, 'none')
   assert.deepEqual(dayRange(courses, p, D2), [D1, D2])
+})
+
+test('回放按时刻逐帧：同一天内也能看到先新增、后编写、再学会；帧数有上限，最后一帧是现在', () => {
+  const courses = sample()
+  let p = emptyProgress()
+  p = setStatus(p, pointKey('c1', 'p3'), 'learned', new Date('2026-12-02T08:00:00Z'))
+  const at = (iso) => Date.parse(iso)
+  // 第 2 天：05:00 新增 d，06:00 新增 c2，08:00 学会 p3
+  assert.equal(snapshot(courses, p, at('2026-12-02T04:00:00Z')).get('c1/ch/b').level, 'written')
+  assert.equal(snapshot(courses, p, at('2026-12-02T04:00:00Z')).get('c1/ch/d').level, 'absent')
+  assert.equal(snapshot(courses, p, at('2026-12-02T05:00:00Z')).get('c1/ch/d').level, 'none')
+  assert.equal(snapshot(courses, p, at('2026-12-02T07:59:00Z')).get('c1/ch/b').level, 'written')
+  assert.equal(snapshot(courses, p, at('2026-12-02T08:00:00Z')).get('c1/ch/b').level, 'learned')
+  assert.equal(courseStartAt(courses[1]), at('2026-12-02T06:00:00Z'))
+  const now = at('2026-12-05T00:00:00Z')
+  const f = replayFrames(courses, p, { now })
+  assert.deepEqual(f, [...f].sort((a, b) => a - b), '从早到晚')
+  assert.equal(f.at(-1), now)
+  assert.ok(f.includes(at('2026-12-02T05:00:00Z')) && f.includes(at('2026-12-02T08:00:00Z')), '新增与学会的时刻都是帧')
+  assert.equal(replayFrames(courses, p, { now, max: 3 }).length, 5, '最多 max 帧，另加开始前与现在')
+  assert.equal([...snapshot(courses, p, f[0]).values()].filter((x) => x.level !== 'absent').length, 0, '第一帧是空白版图')
+  // 尚未提交的节（added 为 null）视为此刻新增，不出现在过去的帧中
+  const fresh = sample()
+  fresh[1].chapters[0].sections[0].added = null
+  assert.equal(snapshot(fresh, p, at('2026-12-02T08:00:00Z'), '2026-12-02').get('c2/x/e').level, 'absent')
+  assert.equal(courseStartAt(fresh[1], now), now)
 })
 
 test('totals：涉猎、编写、学会与已掌握的总数', () => {
