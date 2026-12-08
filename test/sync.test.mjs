@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
+import crypto from 'node:crypto'
 
 const LOD = path.resolve('bin/lod.mjs')
 
@@ -153,6 +154,98 @@ test('lod init 生成的数据仓库提交 package-lock.json，发布工作流�
   const wf = fs.readFileSync(path.join(dir, '.github/workflows/pages.yml'), 'utf8')
   assert.match(wf, /npm ci/)
   assert.doesNotMatch(wf, /npm install/)
+})
+
+/** 工作树中「合并最新后构建」的结果：dist 与构建记录 */
+function fakeWorktreeBuild(wt, main, { tool = 'same' } = {}) {
+  fs.mkdirSync(path.join(wt, 'dist'), { recursive: true })
+  fs.writeFileSync(path.join(wt, 'dist', 'index.html'), 'WORKTREE BUILD')
+  fs.mkdirSync(path.join(main, 'node_modules'), { recursive: true })
+  fs.writeFileSync(path.join(main, 'node_modules', '.package-lock.json'), 'tools v1')
+  const sha = crypto.createHash('sha256').update(tool === 'same' ? 'tools v1' : 'tools v0').digest('hex')
+  fs.mkdirSync(path.join(wt, '.cache'), { recursive: true })
+  fs.writeFileSync(path.join(wt, '.cache', 'lod-built.json'), JSON.stringify({ commit: git(wt, 'rev-parse', 'HEAD'), clean: true, tool: sha }))
+}
+
+test('lod sync 快速路径：工作树刚为推送的提交构建过、构建工具版本相同时，直接复制为主目录的本地网页，不重新构建', () => {
+  const { main, wt, stub } = setup()
+  writeAndPush(wt, 'b.md')
+  fakeWorktreeBuild(wt, main)
+  const t = Date.now()
+  execFileSync(process.execPath, [LOD, 'sync', '--data', wt], { encoding: 'utf8', env: { ...gitEnv, LOD_SYNC_BUILD: stub } })
+  assert.equal(localPage(main), 'WORKTREE BUILD')
+  assert.equal(git(main, 'rev-parse', 'HEAD'), git(wt, 'rev-parse', 'HEAD'))
+  assert.ok(Date.now() - t < 15000)
+})
+
+test('lod sync：构建工具版本不同或构建早于提交时，不复制工作树的构建，改为在主目录重新构建', () => {
+  const { main, wt, stub } = setup()
+  writeAndPush(wt, 'b.md')
+  fakeWorktreeBuild(wt, main, { tool: 'other' })
+  execFileSync(process.execPath, [LOD, 'sync', '--data', wt], { env: { ...gitEnv, LOD_SYNC_BUILD: stub } })
+  assert.equal(localPage(main), 'a.md,b.md')
+
+  writeAndPush(wt, 'c.md') // 构建记录仍指向上一个提交
+  fakeWorktreeBuild(wt, main)
+  const stampFile = path.join(wt, '.cache', 'lod-built.json')
+  fs.writeFileSync(stampFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(stampFile, 'utf8')), commit: git(wt, 'rev-parse', 'HEAD~1') }))
+  execFileSync(process.execPath, [LOD, 'sync', '--data', wt], { env: { ...gitEnv, LOD_SYNC_BUILD: stub } })
+  assert.equal(localPage(main), 'a.md,b.md,c.md')
+})
+
+test('installLocalSite：较旧提交的构建不覆盖已安装的较新版本；同一提交或较新提交照常替换', async () => {
+  const { installLocalSite } = await import('../lib/local-sync.mjs')
+  const { main, wt } = setup()
+  writeAndPush(wt, 'b.md')
+  git(main, 'pull', '-q', '--ff-only')
+  const [newer, older] = [git(main, 'rev-parse', 'HEAD'), git(main, 'rev-parse', 'HEAD~1')]
+  const src = (text) => {
+    const d = fs.mkdtempSync(path.join(path.dirname(main), 'src-'))
+    fs.writeFileSync(path.join(d, 'index.html'), text)
+    return d
+  }
+  assert.equal(installLocalSite(src('NEW'), main, newer), true)
+  assert.equal(installLocalSite(src('OLD'), main, older), false)
+  assert.equal(localPage(main), 'NEW')
+  assert.equal(installLocalSite(src('NEW 2'), main, newer), true)
+  assert.equal(localPage(main), 'NEW 2')
+})
+
+test('在工作树中提交后构建（尚未推送）：读者的本地网页立即更新为这份构建，不等推送与 CI', () => {
+  const { main, wt } = setup()
+  const course = path.join(wt, 'courses', 'net')
+  fs.mkdirSync(path.join(course, 'intro'), { recursive: true })
+  fs.writeFileSync(path.join(course, 'index.md'), '---\ntitle: 网络\n---\n')
+  fs.writeFileSync(path.join(course, 'intro', 'index.md'), '---\ntitle: 概述\norder: 10\n---\n')
+  fs.writeFileSync(path.join(course, 'intro', 'vpn.md'), '---\ntitle: 虚拟专用网\norder: 10\nstatus: written\n---\n\n## 要解决的问题 {#vpn-goals}\n\n独一无二的正文标记 ZQX-7731。\n')
+  git(wt, 'add', '.')
+  git(wt, 'commit', '-qm', 'learn')
+  const out = execFileSync(process.execPath, [LOD, 'build', '--data', wt], { encoding: 'utf8', env: gitEnv })
+  assert.match(out, /读者打开的本地网页/)
+  assert.match(localPage(main), /ZQX-7731/)
+  assert.notEqual(git(main, 'rev-parse', 'HEAD'), git(wt, 'rev-parse', 'HEAD'), '尚未推送，主目录的提交不变')
+})
+
+test('installLocalSite（onlyIfNewer）：只在这份构建包含已安装网页的全部内容时安装', async () => {
+  const { installLocalSite } = await import('../lib/local-sync.mjs')
+  const { main, wt } = setup()
+  const src = (text) => {
+    const d = fs.mkdtempSync(path.join(path.dirname(main), 'src-'))
+    fs.writeFileSync(path.join(d, 'index.html'), text)
+    return d
+  }
+  installLocalSite(src('BASE'), main, git(main, 'rev-parse', 'HEAD'))
+  fs.writeFileSync(path.join(wt, 'courses', 'b.md'), 'b')
+  git(wt, 'add', '.')
+  git(wt, 'commit', '-qm', 'b')
+  assert.equal(installLocalSite(src('WT'), main, git(wt, 'rev-parse', 'HEAD'), { onlyIfNewer: true }), true)
+  // 另一个会话的提交与之分叉：不安装，以免已显示的内容消失
+  git(main, 'checkout', '-q', '-b', 'other', 'HEAD')
+  fs.writeFileSync(path.join(main, 'courses', 'c.md'), 'c')
+  git(main, 'add', '.')
+  git(main, 'commit', '-qm', 'c')
+  assert.equal(installLocalSite(src('OTHER'), main, git(main, 'rev-parse', 'HEAD'), { onlyIfNewer: true }), false)
+  assert.equal(localPage(main), 'WT')
 })
 
 test('钩子：不覆盖别人的同名钩子；数据目录不是仓库根目录时不安装', async () => {

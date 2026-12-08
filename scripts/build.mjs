@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import { requireDataDir, dataPaths } from '../lib/data-dir.mjs'
+import { writeBuildStamp, installLocalSite, repoInfo } from '../lib/local-sync.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const data = dataPaths(requireDataDir())
@@ -31,8 +32,17 @@ fs.writeFileSync(
   'utf8',
 )
 
-fs.rmSync(local, { recursive: true, force: true })
-fs.cpSync(dist, local, { recursive: true })
-
+// 记下构建依据；本地网页整体替换，且不会用较旧提交的构建覆盖已安装的较新版本
+const stamp = writeBuildStamp(data.dir)
+installLocalSite(dist, data.dir, stamp.clean ? stamp.commit : null)
 const size = (fs.statSync(path.join(dist, 'index.html')).size / 1024 / 1024).toFixed(1)
-console.log(`网页已更新：${path.join(local, 'index.html')}（线上版本为同一份文件，${size} MB）`)
+
+// 在 git 工作树中构建时，读者打开的是主目录的本地网页：构建完立即装过去，不等推送与 CI。
+// 只在这份构建包含主目录现有网页的全部内容时安装（会话先 pull --rebase 再构建即满足），不会让别的会话已推送的内容消失。
+const info = repoInfo(data.dir)
+const reader = info?.inWorktree ? info.main : data.dir
+if (info?.inWorktree && stamp.clean && installLocalSite(dist, info.main, stamp.commit, { onlyIfNewer: true }))
+  console.log(`网页已更新：${path.join(info.main, 'local-site', 'index.html')}（读者打开的本地网页；线上版本为同一份文件，推送后发布，${size} MB）`)
+else if (info?.inWorktree)
+  console.log(`工作树中的网页已更新，读者的本地网页（${path.join(reader, 'local-site', 'index.html')}）将在推送后由 lod sync 更新：${stamp.clean ? '这份构建不包含其他会话刚推送的内容，请先 git pull --rebase origin main 再构建' : '课程有未提交的改动，请先提交'}。`)
+else console.log(`网页已更新：${path.join(local, 'index.html')}（线上版本为同一份文件，${size} MB）`)
