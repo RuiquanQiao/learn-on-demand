@@ -25,7 +25,7 @@
     "check": "node bin/lod.mjs check --data test/fixtures/data",
     "build": "node test/make-fixture.mjs && node bin/lod.mjs build --data .cache/fixture-data",
     "browser:install": "node scripts/install-browser.mjs",
-    "test:local": "npm run build && node --test test/site.e2e.mjs test/progress.e2e.mjs test/revisions.e2e.mjs test/share.e2e.mjs test/media.e2e.mjs"
+    "test:local": "npm run build && node --test test/site.e2e.mjs test/progress.e2e.mjs test/revisions.e2e.mjs test/share.e2e.mjs test/media.e2e.mjs test/footprint.e2e.mjs"
   },
   "dependencies": {
     "@fontsource/lxgw-wenkai": "^5.3.0",

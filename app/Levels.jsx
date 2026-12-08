@@ -51,13 +51,13 @@ export function CourseGrid({ course }) {
             />
             {ch.sections.map((s) => {
               const l = sectionLevel(course.slug, s, progress)
-              const level = !l.written ? 'none' : l.learned >= 1 ? 'learned' : 'written'
+              const level = l.known || (l.written && l.learned >= 1) ? 'learned' : l.written ? 'written' : 'none'
               return (
                 <span
                   key={s.slug}
                   className={`lod-grid-cell is-${level}`}
                   style={l.written ? { '--f': l.learned } : undefined}
-                  data-tip={`${s.number}　${s.title}：${level === 'learned' ? '已学会' : level === 'written' ? '已编写' : '未编写'}`}
+                  data-tip={`${s.number}　${s.title}：${l.known ? '已掌握' : level === 'learned' ? '已学会' : level === 'written' ? '已编写' : '未编写'}`}
                 />
               )
             })}
@@ -74,7 +74,7 @@ export function LevelLegend() {
     <span className="lod-legend">
       <span>
         <i />
-        已学会
+        已学会或已掌握
       </span>
       <span>
         <i className="is-written" />

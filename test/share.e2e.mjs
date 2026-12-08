@@ -47,7 +47,9 @@ test('菜单：点击打开，按 Esc 或点击别处关闭；复制链接给出
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowUp')
   assert.equal(await focused(), '打印或导出为 PDF')
-  await page.click('.lod-sec-title')
+  // 点击别处：节标题的左端（菜单在右上方，可能盖住标题中部）
+  const tb = await (await page.$('.lod-sec-title')).boundingBox()
+  await page.mouse.click(tb.x + 4, tb.y + tb.height / 2)
   await until(page, () => !document.querySelector('.lod-share-menu'))
 
   await page.click('.lod-share-btn')

@@ -35,6 +35,7 @@ export function useRoute() {
 export function resolve(courses, parts) {
   if (parts.length === 0) return { kind: 'gallery' }
   if (parts.length === 1 && parts[0] === 'progress') return { kind: 'progress' }
+  if (parts.length === 1 && parts[0] === 'footprint') return { kind: 'footprint' }
   const course = courses.find((c) => c.slug === parts[0])
   if (!course || parts.length > 3) return { kind: 'missing' }
   if (parts.length === 1) return { kind: 'course', course }

@@ -5,9 +5,10 @@ import { createPortal } from 'react-dom'
 import content from 'virtual:lod-content'
 import { href } from './route.js'
 import { LevelBar, LevelLegend, LevelText } from './Levels.jsx'
+import { ProgressTabs } from './Footprint.jsx'
 import { useProgress, setPointStatus, exportProgress, importProgress } from './progress-store.js'
 import {
-  STATUSES,
+  POINT_STATUSES,
   STATUS_LABELS,
   statusOf,
   allPoints,
@@ -100,7 +101,7 @@ function KpButton({ route, point, sectionPoints, view }) {
     ref.current?.querySelector('[aria-haspopup]')?.focus()
   }
   const items = [
-    ...STATUSES.map((s) => ({ key: s, label: STATUS_LABELS[s], swatch: SWATCH[s], checked: status === s, onSelect: pick(s) })),
+    ...POINT_STATUSES.map((s) => ({ key: s, label: STATUS_LABELS[s], swatch: SWATCH[s], checked: status === s, onSelect: pick(s) })),
     ...(status ? [{ key: 'sep', sep: true }, { key: 'clear', label: '清除状态', tone: 'muted', checked: false, onSelect: pick(null) }] : []),
   ]
   const label = status ? STATUS_LABELS[status] : '标注状态'
@@ -361,6 +362,7 @@ export function ProgressPage() {
 
   return (
     <div className="lod-page lod-progress">
+      <ProgressTabs current="progress" />
       <header className="lod-page-head">
         <h1>学习概况</h1>
       </header>

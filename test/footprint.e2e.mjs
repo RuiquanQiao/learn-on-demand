@@ -1,0 +1,192 @@
+// 学习足迹与「已掌握」的网页测试：用无头浏览器打开 local-site/index.html（file://）。
+// 运行：npm run test:local（先构建）。不调用 AI，不操作真实的鼠标和键盘。
+// 示例数据的 Git 历史：12 月 1 日新建计算机网络课程并编写 8.7 节，12 月 4 日新增第 6 章（链路层）。
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import puppeteer from 'puppeteer-core'
+import { launchOptions } from './browser.mjs'
+
+const base = pathToFileURL(path.resolve('.cache/fixture-data/local-site', 'index.html')).href
+const STUB = '#/computer-networks/link-layer/introduction'
+
+let browser
+before(async () => {
+  browser = await puppeteer.launch(launchOptions())
+})
+after(async () => browser && browser.close())
+
+// 学习记录：12 月 3 日学会 8.7 的第一个知识点，12 月 5 日把 6.1 标为已掌握
+const SEED = {
+  v: 1,
+  points: {
+    'computer-networks:vpn-goals': { s: 'learned', t: '2026-12-03T12:00:00Z' },
+    'computer-networks:§link-layer/introduction': { s: 'known', t: '2026-12-05T12:00:00Z' },
+  },
+  log: [
+    { k: 'computer-networks:vpn-goals', s: 'learned', t: '2026-12-03T12:00:00Z' },
+    { k: 'computer-networks:§link-layer/introduction', s: 'known', t: '2026-12-05T12:00:00Z' },
+  ],
+}
+
+async function open(hash, { width = 1280, height = 900, seed = SEED, dark = false } = {}) {
+  const page = await browser.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  await page.emulateMediaFeatures([
+    { name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' },
+    { name: 'prefers-reduced-motion', value: 'reduce' },
+  ])
+  await page.setViewport({ width, height })
+  await page.goto(base + hash, { waitUntil: 'load' })
+  await page.evaluate((s) => {
+    localStorage.clear()
+    if (s) localStorage.setItem('lod-progress', JSON.stringify(s))
+  }, seed)
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForSelector('.lod-top', { timeout: 5000 })
+  return { page, errors }
+}
+const until = (page, fn, arg) => page.waitForFunction(fn, { timeout: 3000 }, arg)
+
+/** 页面上超出视口右边界的元素（横向溢出） */
+const overflowing = (page) =>
+  page.evaluate(() => {
+    const w = document.documentElement.clientWidth
+    const out = []
+    for (const el of document.querySelectorAll('.lod-footprint *')) {
+      const r = el.getBoundingClientRect()
+      if (r.width && r.right > w + 1) out.push(`${el.className || el.tagName} → ${Math.round(r.right)} > ${w}`)
+    }
+    if (document.documentElement.scrollWidth > w + 1) out.push(`页面横向滚动 ${document.documentElement.scrollWidth} > ${w}`)
+    return out.slice(0, 5)
+  })
+
+test('学习足迹：顶栏入口、全程汇总、每天的新增 / 编写 / 学会，最近的日子在前', async () => {
+  const { page, errors } = await open('#/')
+  await page.click('a.lod-top-link[href="#/footprint"]')
+  await page.waitForSelector('.lod-fp-map')
+  assert.equal(await page.title(), '学习足迹 | 按需学习')
+  const sub = await page.$eval('.lod-page-sub', (e) => e.textContent)
+  assert.match(sub, /自 12 月 1 日起，涉猎 1 门课程、\d+ 节，编写 1 节，学会 1 个知识点，另有 1 节已掌握、无需编写/)
+  const days = await page.$$eval('.lod-fp-dayhead', (hs) => hs.map((h) => h.firstChild.textContent))
+  const order = days.map((d) => Number(/(\d+) 日/.exec(d)[1]))
+  assert.deepEqual(order, [...order].sort((a, b) => b - a), '最近的日子在前')
+  const entry = (day) => page.$$eval('.lod-fp-entry', (es, d) => es.find((e) => e.querySelector('.lod-fp-dayhead').textContent.startsWith(d))?.innerText || '', day)
+  assert.match(await entry('12 月 1 日'), /新开 1 门课程：计算机网络/)
+  assert.match(await entry('12 月 1 日'), /编写 1 节/)
+  assert.match(await entry('12 月 4 日'), /在计算机网络中新增 7 节/)
+  assert.match(await entry('12 月 3 日'), /学会 1 个知识点/)
+  assert.match(await entry('12 月 5 日'), /1 节标为已掌握，无需编写/)
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('学习足迹：明细展开后列出节与知识点的链接，可收起；按钮报告展开状态', async () => {
+  const { page } = await open('#/footprint')
+  const btn = await page.evaluateHandle(() =>
+    [...document.querySelectorAll('.lod-fp-entry')].find((e) => e.textContent.includes('12 月 4 日')).querySelector('.lod-fp-more'),
+  )
+  await btn.click()
+  await until(page, () => document.querySelector('.lod-fp-detail'))
+  assert.equal(await btn.evaluate((b) => b.getAttribute('aria-expanded')), 'true')
+  const links = await page.$$eval('.lod-fp-detail a', (as) => as.map((a) => a.getAttribute('href')))
+  assert.ok(links.includes('#/computer-networks/link-layer/introduction'), links.join(' '))
+  await btn.click()
+  await until(page, () => !document.querySelector('.lod-fp-detail'))
+  await page.close()
+})
+
+test('版图回放：拖到 12 月 1 日时第 6 章尚未出现、8.7 已编写；方向键逐日移动；回放到最后一天', async () => {
+  const { page } = await open('#/footprint')
+  const track = await page.$('.lod-fp-track')
+  await track.focus()
+  await page.keyboard.press('Home')
+  await until(page, () => document.querySelector('.lod-fp-date').textContent.startsWith('12 月 1 日'))
+  const absent = await page.$$eval('.lod-fp-cell.is-absent', (c) => c.length)
+  assert.equal(absent, 7, '第 6 章的 7 节在 12 月 4 日才新增')
+  assert.ok((await page.$$eval('.lod-fp-cell.is-written, .lod-fp-cell.is-learned', (c) => c.length)) >= 1)
+  await page.keyboard.press('ArrowRight')
+  await until(page, () => document.querySelector('.lod-fp-date').textContent.startsWith('12 月 2 日'))
+  assert.equal(await track.evaluate((t) => t.getAttribute('aria-valuetext')), '12 月 2 日 星期三')
+  // 用鼠标点时间轴的最右端（puppeteer 的模拟点击，不操作真实鼠标）
+  const box = await track.boundingBox()
+  await page.mouse.click(box.x + box.width - 2, box.y + box.height / 2)
+  await until(page, () => document.querySelector('.lod-fp-week').textContent === '今天')
+  assert.equal(await page.$$eval('.lod-fp-cell.is-absent', (c) => c.length), 0)
+  // 减少动态效果时，「回放」直接跳到最后一天
+  await page.keyboard.press('Home')
+  await page.click('.lod-fp-play')
+  await until(page, () => document.querySelector('.lod-fp-week').textContent === '今天')
+  await page.close()
+})
+
+test('学习足迹：滚动到中间时版图与日志正常；窄屏与深色模式下展开全部明细也不横向溢出', async () => {
+  for (const opts of [{ width: 1280 }, { width: 375, height: 760 }, { width: 375, height: 760, dark: true }, { width: 320, height: 640 }]) {
+    const { page, errors } = await open('#/footprint', opts)
+    for (const b of await page.$$('.lod-fp-more')) await b.click()
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2))
+    assert.deepEqual(await overflowing(page), [], `宽 ${opts.width}${opts.dark ? '，深色' : ''}`)
+    // 时间轴在窄屏上仍可操作：至少 44 像素高，且整条在视口之内
+    const t = await page.$eval('.lod-fp-track', (e) => e.getBoundingClientRect().toJSON())
+    assert.ok(t.height >= 44 && t.left >= 0 && t.right <= opts.width, JSON.stringify(t))
+    assert.deepEqual(errors, [])
+    await page.close()
+  }
+})
+
+test('学习足迹：没有任何课程时显示说明，不报错', async () => {
+  // 用空记录打开：示例数据仍有课程，所以只检查学习记录为空时页面正常
+  const { page, errors } = await open('#/footprint', { seed: null })
+  assert.match(await page.$eval('.lod-page-sub', (e) => e.textContent), /学会 0 个知识点。/)
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('未编写的节：可标为已掌握，目录显示「已掌握」，学习足迹当天记一笔；再点一次取消', async () => {
+  const { page } = await open(STUB, { seed: null })
+  const btn = await page.waitForSelector('.lod-known-btn')
+  assert.equal(await btn.evaluate((b) => b.getAttribute('aria-pressed')), 'false')
+  assert.match(await btn.evaluate((b) => b.textContent), /标为已掌握/)
+  await btn.click()
+  await until(page, () => document.querySelector('.lod-stub-note.is-known'))
+  assert.match(await page.$eval('.lod-stub-note', (e) => e.textContent), /已标为已掌握（\d{4} 年 \d+ 月 \d+ 日），本节无需编写/)
+
+  await page.goto(base + '#/computer-networks/link-layer', { waitUntil: 'load' })
+  await page.waitForSelector('.lod-toc-row')
+  const right = await page.$$eval('.lod-toc-row', (rs) => rs.find((r) => r.textContent.includes('链路层概述'))?.querySelector('.lod-toc-right').textContent)
+  assert.equal(right, '已掌握')
+
+  await page.goto(base + '#/footprint', { waitUntil: 'load' })
+  await page.waitForSelector('.lod-fp-entry')
+  assert.match(await page.$eval('.lod-fp-entry', (e) => e.innerText), /1 节标为已掌握，无需编写/)
+
+  await page.goto(base + STUB, { waitUntil: 'load' })
+  await (await page.waitForSelector('.lod-known-btn')).click()
+  await until(page, () => !document.querySelector('.lod-stub-note.is-known'))
+  await page.close()
+})
+
+test('知识点的状态菜单中没有「已掌握」（只用于整节）', async () => {
+  const { page } = await open('#/computer-networks/security/ipsec-vpn', { seed: null })
+  const trigger = await page.waitForSelector('.lod-kp-chip')
+  await trigger.click()
+  await page.waitForSelector('[role="menu"]')
+  const items = await page.$$eval('[role="menu"] [role^="menuitem"]', (is) => is.map((i) => i.textContent))
+  assert.ok(!items.some((t) => t.includes('已掌握')), items.join('|'))
+  assert.ok(items.some((t) => t.includes('已学会')))
+  await page.close()
+})
+
+test('窄屏：顶栏只留「学习概况」，学习概况与学习足迹页顶部的切换可互相到达', async () => {
+  const { page } = await open('#/progress', { width: 375, height: 760, seed: null })
+  assert.equal(await page.$eval('.lod-top-fp', (a) => getComputedStyle(a).display), 'none')
+  await page.click('.lod-ptabs a[href="#/footprint"]')
+  await page.waitForSelector('.lod-fp-map')
+  assert.equal(await page.$eval('.lod-ptabs a.is-current', (a) => a.textContent), '学习足迹')
+  await page.click('.lod-ptabs a[href="#/progress"]')
+  await page.waitForSelector('.lod-stats')
+  await page.close()
+})

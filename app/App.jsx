@@ -8,6 +8,7 @@ import Search from './Search.jsx'
 import SettingsPanel from './SettingsPanel.jsx'
 import { useSettings, useDark, loadFont } from './settings.js'
 import { ProgressPage, Toaster } from './Progress.jsx'
+import { FootprintPage } from './Footprint.jsx'
 import { RevisionButton, RevisionPanel } from './Revisions.jsx'
 import { ShareButton } from './ShareMenu.jsx'
 import { TipLayer } from './Popover.jsx'
@@ -55,6 +56,7 @@ export default function App() {
     const titles = {
       gallery: '全部课程',
       progress: '学习概况',
+      footprint: '学习足迹',
       course: page.course?.title,
       chapter: page.chapter && `第 ${page.chapter.number} 章 ${page.chapter.title}`,
       section: page.section && `${page.section.number} ${page.section.title}`,
@@ -108,8 +110,11 @@ export default function App() {
           <a className={`lod-top-link lod-top-home${page.kind === 'gallery' ? ' is-current' : ''}`} href="#/">
             全部课程
           </a>
-          <a className={`lod-top-link${page.kind === 'progress' ? ' is-current' : ''}`} href="#/progress">
+          <a className={`lod-top-link${page.kind === 'progress' || page.kind === 'footprint' ? ' is-current-narrow' : ''}${page.kind === 'progress' ? ' is-current' : ''}`} href="#/progress">
             学习概况
+          </a>
+          <a className={`lod-top-link lod-top-fp${page.kind === 'footprint' ? ' is-current' : ''}`} href="#/footprint">
+            学习足迹
           </a>
           <button
             type="button"
@@ -160,6 +165,7 @@ export default function App() {
           {page.kind === 'chapter' && <ChapterHome course={page.course} chapter={page.chapter} />}
           {page.kind === 'section' && <SectionPage {...page} html={pageData.html} />}
           {page.kind === 'progress' && <ProgressPage />}
+          {page.kind === 'footprint' && <FootprintPage />}
           {page.kind === 'missing' && <Missing course={page.course} />}
         </main>
         {pageData?.outline.length > 0 && <AsideOutline route={route} outline={pageData.outline} />}

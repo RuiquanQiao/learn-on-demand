@@ -1,0 +1,447 @@
+// 学习足迹（#/footprint）：版图回放 + 学习日志。
+// 三个层次与全站的三级亮度一致：新增（涉猎，最暗）→ 编写（深入，较亮）→ 学会（最亮）。
+import { useEffect, useMemo, useRef, useState } from 'react'
+import content from 'virtual:lod-content'
+import { href } from './route.js'
+import { useProgress } from './progress-store.js'
+import { dayKey } from '../lib/progress.mjs'
+import { journal, snapshot, dayRange, totals, courseStart } from '../lib/footprint.mjs'
+import { IconChevron } from './icons.jsx'
+
+const WEEK = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
+const md = (day) => `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日`
+const weekday = (day) => WEEK[new Date(`${day}T12:00:00`).getDay()]
+const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/* ---------- 版图：某天结束时每门课程、每一节的状态 ---------- */
+function CourseMap({ course, snap, day, today }) {
+  const start = courseStart(course, today)
+  const absent = !start || start > day
+  return (
+    <li className={`lod-fp-course${absent ? ' is-absent' : ''}`} style={{ '--course': course.color }}>
+      <a className="lod-fp-cname" href={href(course.slug)} tabIndex={absent ? -1 : undefined}>
+        {course.title}
+      </a>
+      <span className="lod-fp-grid" aria-hidden="true">
+        {course.chapters.map((ch) => (
+          <span key={ch.slug} className="lod-fp-col">
+            {ch.sections.map((s) => {
+              const st = snap.get(`${course.slug}/${ch.slug}/${s.slug}`)
+              return <span key={s.slug} className={`lod-fp-cell is-${st.level}`} style={st.level === 'written' ? { '--f': st.f } : undefined} />
+            })}
+          </span>
+        ))}
+      </span>
+    </li>
+  )
+}
+
+/** 每天的活动量：新增、编写、学会三层，供时间轴上的小柱使用 */
+function activity(days, entries) {
+  const by = new Map(entries.map((e) => [e.day, e]))
+  return days.map((d) => {
+    const e = by.get(d)
+    return { day: d, added: e?.addedCount || 0, written: e?.writtenCount || 0, learned: (e?.learned.length || 0) + (e?.known.length || 0) }
+  })
+}
+
+/* ---------- 时间轴：自绘滑块，可拖动、点击、用方向键逐日移动 ---------- */
+function Timeline({ days, index, onChange, acts }) {
+  const trackRef = useRef(null)
+  const max = Math.max(1, ...acts.map((a) => Math.max(a.added, a.written, a.learned)))
+  // 柱高按平方根缩放：一天新增几百节时，学会几个知识点的柱子仍然看得见
+  const h = (n) => (n ? Math.max(3, Math.sqrt(n / max) * 100) : 0)
+  const pick = (clientX) => {
+    const r = trackRef.current.getBoundingClientRect()
+    const i = Math.round(((clientX - r.left) / r.width) * days.length - 0.5)
+    onChange(Math.min(days.length - 1, Math.max(0, i)))
+  }
+  const onKey = (e) => {
+    const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -7, PageUp: 7 }[e.key]
+    if (step) onChange(Math.min(days.length - 1, Math.max(0, index + step)))
+    else if (e.key === 'Home') onChange(0)
+    else if (e.key === 'End') onChange(days.length - 1)
+    else return
+    e.preventDefault()
+  }
+  return (
+    <div
+      className="lod-fp-track"
+      ref={trackRef}
+      role="slider"
+      tabIndex={0}
+      aria-label="查看日期"
+      aria-valuemin={0}
+      aria-valuemax={days.length - 1}
+      aria-valuenow={index}
+      aria-valuetext={`${md(days[index])} ${weekday(days[index])}`}
+      onKeyDown={onKey}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        pick(e.clientX)
+      }}
+      onPointerMove={(e) => {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) pick(e.clientX)
+      }}
+    >
+      {acts.map((a, i) => (
+        <span key={a.day} className={`lod-fp-day${i === index ? ' is-current' : ''}${i > index ? ' is-future' : ''}`}>
+          <span className="lod-fp-bars">
+            <i className="is-added" style={{ height: `${h(a.added)}%` }} />
+            <i className="is-written" style={{ height: `${h(a.written)}%` }} />
+            <i className="is-learned" style={{ height: `${h(a.learned)}%` }} />
+          </span>
+        </span>
+      ))}
+      <span className="lod-fp-thumb" style={{ left: `${((index + 0.5) / days.length) * 100}%` }} aria-hidden="true" />
+    </div>
+  )
+}
+
+const IconPlay = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M7 4.5v15l12.5-7.5z" fill="currentColor" />
+  </svg>
+)
+const IconPause = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" fill="currentColor" />
+  </svg>
+)
+
+function stateText(snap) {
+  let seen = 0
+  let written = 0
+  let learned = 0
+  for (const s of snap.values()) {
+    if (s.level === 'absent') continue
+    seen += 1
+    if (s.written) written += 1
+    if (s.level === 'learned') learned += 1
+  }
+  return { seen, written, learned }
+}
+
+function MapPanel({ entries, progress, today }) {
+  const days = useMemo(() => dayRange(content.courses, progress, today), [progress, today])
+  const [index, setIndex] = useState(days.length - 1)
+  const [playing, setPlaying] = useState(false)
+  const i = Math.min(index, days.length - 1)
+  const day = days[i]
+  const snap = useMemo(() => snapshot(content.courses, progress, day, today), [progress, day, today])
+  const acts = useMemo(() => activity(days, entries), [days, entries])
+  const courses = content.courses.filter((c) => courseStart(c, today))
+  const started = courses.filter((c) => courseStart(c, today) <= day).length
+  const s = stateText(snap)
+
+  useEffect(() => {
+    if (!playing) return
+    if (i >= days.length - 1) {
+      setPlaying(false)
+      return
+    }
+    const t = setTimeout(() => setIndex(i + 1), days.length > 40 ? 160 : 650)
+    return () => clearTimeout(t)
+  }, [playing, i, days.length])
+
+  const play = () => {
+    if (playing) return setPlaying(false)
+    if (reduceMotion()) return setIndex(days.length - 1)
+    if (i >= days.length - 1) setIndex(0)
+    setPlaying(true)
+  }
+
+  return (
+    <section className="lod-fp-map" aria-label="学习版图">
+      <p className="lod-fp-state" aria-live="polite">
+        <span className="lod-fp-date">
+          {md(day)}
+          <span className="lod-fp-week">{day === today ? '今天' : weekday(day)}</span>
+        </span>
+        <span className="lod-fp-state-text">
+          涉猎 {started} 门课程、{s.seen} 节；已编写 {s.written} 节；已学会或已掌握 {s.learned} 节
+        </span>
+      </p>
+      <ul className="lod-fp-courses">
+        {courses.map((c) => (
+          <CourseMap key={c.slug} course={c} snap={snap} day={day} today={today} />
+        ))}
+      </ul>
+      <div className="lod-fp-controls">
+        <button type="button" className="lod-btn lod-fp-play" onClick={play} aria-pressed={playing}>
+          {playing ? <IconPause /> : <IconPlay />}
+          {playing ? '暂停' : '回放'}
+        </button>
+        <div className="lod-fp-scale">
+          <Timeline
+            days={days}
+            index={i}
+            acts={acts}
+            onChange={(n) => {
+              setPlaying(false)
+              setIndex(n)
+            }}
+          />
+          <div className="lod-fp-ends">
+            <span>{md(days[0])}</span>
+            <span>今天</span>
+          </div>
+        </div>
+      </div>
+      <p className="lod-fp-legend">
+        <span>
+          <i className="is-none" />
+          新增，尚未编写
+        </span>
+        <span>
+          <i className="is-written" />
+          已编写
+        </span>
+        <span>
+          <i className="is-learned" />
+          已学会或已掌握
+        </span>
+      </p>
+    </section>
+  )
+}
+
+/* ---------- 学习日志 ---------- */
+function Row({ level, label, summary, children }) {
+  const [open, setOpen] = useState(false)
+  const id = useRef(`lod-fp-${Math.random().toString(36).slice(2, 9)}`).current
+  return (
+    <div className={`lod-fp-row is-${level}`}>
+      <span className="lod-fp-mark" aria-hidden="true" />
+      <span className="lod-fp-label">{label}</span>
+      <div className="lod-fp-sum">
+        {summary}
+        {children && (
+          <button type="button" className="lod-fp-more" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+            <IconChevron open={open} />
+            {open ? '收起' : '明细'}
+          </button>
+        )}
+        {children && open && (
+          <div className="lod-fp-detail" id={id}>
+            {children}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const CourseName = ({ course }) => <span className="lod-fp-cref" style={{ '--course': course.color }}>{course.title}</span>
+
+function SectionLinks({ groups, tag }) {
+  return groups.map((g) => (
+    <div key={g.course.slug} className="lod-fp-group">
+      <CourseName course={g.course} />
+      <ul>
+        {g.items.map((it) => (
+          <li key={it.route}>
+            <a href={href(it.route)}>
+              <span className="lod-fp-num">{it.section.number}</span>
+              {it.section.title}
+            </a>
+            {tag && <span className={`lod-fp-tag is-${it.kind}`}>{it.kind === 'goal' ? '学习目标' : '提问'}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  ))
+}
+
+function Day({ e }) {
+  const existing = e.added.reduce((n, g) => n + g.items.length, 0)
+  const added = e.addedCount > 0 && (
+    <Row
+      level="none"
+      label="新增"
+      summary={
+        <span>
+          {e.newCourses.length > 0 && (
+            <>
+              新开 {e.newCourses.length} 门课程：
+              {e.newCourses.map((c, k) => (
+                <span key={c.slug}>
+                  {k > 0 && '、'}
+                  <a href={href(c.slug)} className="lod-fp-cref" style={{ '--course': c.color }}>
+                    {c.title}
+                  </a>
+                </span>
+              ))}
+              ，共 {e.addedCount - existing} 节
+            </>
+          )}
+          {e.newCourses.length > 0 && existing > 0 && '；'}
+          {existing > 0 &&
+            (e.added.length <= 3 ? (
+              <>
+                在
+                {e.added.map((g, k) => (
+                  <span key={g.course.slug}>
+                    {k > 0 && '、'}
+                    <CourseName course={g.course} />
+                  </span>
+                ))}
+                中新增 {existing} 节
+              </>
+            ) : (
+              `在 ${e.added.length} 门已有课程中新增 ${existing} 节`
+            ))}
+          。
+        </span>
+      }
+    >
+      {e.added.length > 0 ? <SectionLinks groups={e.added} /> : null}
+    </Row>
+  )
+  const written = (e.writtenCount > 0 || e.questions.length > 0) && (
+    <Row
+      level="written"
+      label="编写"
+      summary={
+        <span>
+          {[
+            e.writtenCount > 0 &&
+              `编写 ${e.writtenCount} 节` +
+                (e.byGoal > 0 && e.byQuestion > 0 ? `：按学习目标 ${e.byGoal} 节，由提问引出 ${e.byQuestion} 节` : `，均${e.byGoal ? '按学习目标编写' : '由提问引出'}`),
+            e.questions.length > 0 && `提问 ${e.questions.length} 次`,
+          ]
+            .filter(Boolean)
+            .join('；')}
+          。
+        </span>
+      }
+    >
+      {e.written.length > 0 && <SectionLinks groups={e.written} tag />}
+      {e.questions.length > 0 && (
+        <div className="lod-fp-group">
+          <span className="lod-fp-sub">当天的提问</span>
+          <ol className="lod-fp-qs">
+            {e.questions.map((q, k) => (
+              <li key={k}>
+                <span className="lod-fp-qtext">{q.q}</span>
+                <a href={href(q.route)} className="lod-fp-qwhere">
+                  {q.section.number}　{q.section.title}
+                </a>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </Row>
+  )
+  const learnedN = e.learned.length
+  const learned = (learnedN > 0 || e.known.length > 0) && (
+    <Row
+      level="learned"
+      label="学会"
+      summary={
+        <span>
+          {[learnedN > 0 && `学会 ${learnedN} 个知识点`, e.known.length > 0 && `${e.known.length} 节标为已掌握，无需编写`].filter(Boolean).join('；')}。
+        </span>
+      }
+    >
+      {learnedN > 0 && (
+        <ul className="lod-fp-list">
+          {e.learned.map((p) => (
+            <li key={`${p.course.slug}:${p.id}`}>
+              <a href={href(p.route, p.id)}>
+                <span className="lod-fp-num">{p.num}</span>
+                {p.text}
+              </a>
+              <CourseName course={p.course} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {e.known.length > 0 && <SectionLinks groups={groupBy(e.known)} />}
+    </Row>
+  )
+  return (
+    <li className="lod-fp-entry">
+      <h3 className="lod-fp-dayhead">
+        {md(e.day)}
+        <span className="lod-fp-week">{weekday(e.day)}</span>
+      </h3>
+      {e.goals.length > 0 && (
+        <ul className="lod-fp-goals">
+          {e.goals.map((g, k) => (
+            <li key={k}>
+              <span className="lod-fp-sub">学习目标</span>
+              <span>{g.text}</span>
+              <CourseName course={g.course} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="lod-fp-rows">
+        {added}
+        {written}
+        {learned}
+      </div>
+    </li>
+  )
+}
+
+function groupBy(items) {
+  const m = new Map()
+  for (const it of items) {
+    if (!m.has(it.course.slug)) m.set(it.course.slug, { course: it.course, items: [] })
+    m.get(it.course.slug).items.push(it)
+  }
+  return [...m.values()]
+}
+
+/** 学习概况与学习足迹之间的切换（窄屏顶栏放不下两个入口时，靠它互相到达） */
+export function ProgressTabs({ current }) {
+  return (
+    <nav className="lod-ptabs" aria-label="学习记录">
+      <a href="#/progress" className={current === 'progress' ? 'is-current' : undefined} aria-current={current === 'progress' ? 'page' : undefined}>
+        学习概况
+      </a>
+      <a href="#/footprint" className={current === 'footprint' ? 'is-current' : undefined} aria-current={current === 'footprint' ? 'page' : undefined}>
+        学习足迹
+      </a>
+    </nav>
+  )
+}
+
+export function FootprintPage() {
+  const progress = useProgress()
+  const today = dayKey(new Date())
+  const entries = useMemo(() => journal(content.courses, progress, today), [progress, today])
+  const t = totals(content.courses, progress, today)
+  return (
+    <div className="lod-page lod-footprint">
+      <ProgressTabs current="footprint" />
+      <header className="lod-page-head">
+        <h1>学习足迹</h1>
+        {t.courses > 0 && (
+          <p className="lod-page-sub">
+            自 {md(t.since)}起，涉猎 {t.courses} 门课程、{t.sections} 节，编写 {t.written} 节，学会 {t.learned} 个知识点
+            {t.known > 0 && `，另有 ${t.known} 节已掌握、无需编写`}。
+          </p>
+        )}
+      </header>
+      {t.courses === 0 ? (
+        <p className="lod-empty">暂无学习足迹。在 Claude Code 中提出第一个问题后，新增、编写与学会的进展将记录在此处。</p>
+      ) : (
+        <>
+          <MapPanel entries={entries} progress={progress} today={today} />
+          <section className="lod-fp-journal" aria-labelledby="lod-fp-jt">
+            <h2 id="lod-fp-jt">学习日志</h2>
+            <ol className="lod-fp-entries">
+              {entries.map((e) => (
+                <Day key={e.day} e={e} />
+              ))}
+            </ol>
+          </section>
+        </>
+      )}
+    </div>
+  )
+}

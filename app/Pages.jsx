@@ -4,6 +4,8 @@ import { formatDate } from '../lib/format.mjs'
 import { LevelBar, CourseGrid, LevelLegend, LevelText } from './Levels.jsx'
 import { ContinueCard, KnowledgePoints, useSectionLearned } from './Progress.jsx'
 import { RevisionNotice, RevisionMarks } from './Revisions.jsx'
+import { useProgress, setPointStatus } from './progress-store.js'
+import { statusOf, dayKey } from '../lib/progress.mjs'
 
 function TocRow({ to, num, text, right, muted, strong, done }) {
   return (
@@ -19,9 +21,10 @@ function TocRow({ to, num, text, right, muted, strong, done }) {
 /** 目录中的一节：未编写的节标注「未编写」，已编写的节显示已学会的知识点数 */
 function SectionRow({ route, section }) {
   const learned = useSectionLearned(route, section)
+  const known = statusOf(useProgress(), section.key) === 'known'
   const n = section.points.length
-  const done = n > 0 && learned === n
-  const right = section.status === 'stub' ? '未编写' : done ? '已学会' : '已编写'
+  const done = known || (n > 0 && learned === n)
+  const right = known ? '已掌握' : section.status === 'stub' ? '未编写' : done ? '已学会' : '已编写'
   return (
     <TocRow
       to={href(route)}
@@ -181,12 +184,7 @@ export function SectionPage({ course, chapter, section, html }) {
         {section.title}
       </h1>
       <RevisionNotice route={route} />
-      {section.status === 'stub' && (
-        <div className="lod-stub-note" role="note">
-          <p>本节尚未编写。</p>
-          <p>在 Claude Code 中提出与本节相关的问题后，内容将编写在此处。</p>
-        </div>
-      )}
+      {section.status === 'stub' && <StubNote section={section} />}
       <div className="lod-doc" lang={langOf(course)} ref={docRef} dangerouslySetInnerHTML={{ __html: html }} />
       <KnowledgePoints route={route} section={section} docRef={docRef} html={html} />
       <RevisionMarks route={route} docRef={docRef} html={html} />
@@ -243,6 +241,35 @@ export function SectionPage({ course, chapter, section, html }) {
         )}
       </nav>
     </article>
+  )
+}
+
+/**
+ * 未编写的节：说明如何编写；读者已经掌握本节时可标为「已掌握」，不必为此编写（节省读者的 AI 用量），
+ * 学习足迹中单独记为「已掌握」，不计入当天学会的知识点。
+ */
+function StubNote({ section }) {
+  const p = useProgress()
+  const known = statusOf(p, section.key) === 'known'
+  const since = known ? p.points[section.key].t : null
+  return (
+    <div className={`lod-stub-note${known ? ' is-known' : ''}`} role="note">
+      {known ? (
+        <>
+          <p>已标为已掌握（{formatDate(dayKey(since))}），本节无需编写。</p>
+          <p>如需温习，在 Claude Code 中请 AI 编写本节，编写后可逐个知识点标为已学会。</p>
+        </>
+      ) : (
+        <>
+          <p>本节尚未编写。</p>
+          <p>在 Claude Code 中提出与本节相关的问题后，内容将编写在此处。如已掌握本节内容，可直接标为已掌握，无需编写。</p>
+        </>
+      )}
+      <button type="button" className="lod-btn lod-known-btn" aria-pressed={known} onClick={() => setPointStatus(section.key, known ? null : 'known')}>
+        <span className="lod-known-mark" aria-hidden="true" />
+        {known ? '取消「已掌握」' : '标为已掌握'}
+      </button>
+    </div>
   )
 }
 
