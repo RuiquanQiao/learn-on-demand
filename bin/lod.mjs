@@ -9,12 +9,21 @@
 //   lod dev                               启动开发服务器（仅供 agent 检查界面）
 //   lod image <照片> <目标>               整理照片放进 courses/public/<目标>（摆正、缩小、去掉元数据）
 //   lod skill                             把本工具的 skill 复制到数据目录的 .claude/skills（云端会话使用）
+//   lod sync                              把读者打开的主目录更新到最新提交并重新构建本地网页（推送后由 git 钩子自动运行）
 // 任何命令都可加 --data <目录> 指定数据目录。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { locateDataDir, readDataConfig, dataPaths, globalConfigPath, CONFIG_FILE } from '../lib/data-dir.mjs'
 import { syncSkill, skillCopyPath } from '../lib/skill.mjs'
+import { installHook, readerDataDir, syncLocal, syncInBackground } from '../lib/local-sync.mjs'
+
+// 安装推送后自动更新本地网页的 git 钩子；失败不影响命令本身
+function ensureHook(dir) {
+  try {
+    installHook(dir)
+  } catch {}
+}
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SCRIPTS = { outline: 'outline.mjs', scaffold: 'scaffold.mjs', check: 'check.mjs', build: 'build.mjs' }
@@ -92,6 +101,7 @@ function init() {
   } catch {}
   writeJson(g, { ...gc, data: dir.replace(/\\/g, '/') })
   syncSkill(dir)
+  ensureHook(dir)
   console.log(`${fresh ? '已新建' : '已登记'}学习数据目录：${dir}`)
   console.log(`已设为默认数据目录（${g}）。在任何文件夹中提问，知识都会归档到这里。`)
   if (fresh) {
@@ -135,7 +145,8 @@ function where() {
   const how = { flag: '--data 参数', env: '环境变量 LOD_DATA', cwd: '当前文件夹', global: `全局配置 ${globalConfigPath()}` }[found.from]
   const { site } = readDataConfig(found.dir)
   console.log(`数据目录：${found.dir}（来自${how}）`)
-  console.log(`本地网页：${pathToFileURL(path.join(dataPaths(found.dir).local, 'index.html')).href}`)
+  // 在 git 工作树中时，给出读者实际打开的主目录中的本地网页
+  console.log(`本地网页：${pathToFileURL(path.join(dataPaths(readerDataDir(found.dir)).local, 'index.html')).href}`)
   console.log(`线上网页：${site || '未配置（lod.config.json 的 site）'}`)
 }
 
@@ -149,10 +160,21 @@ if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') {
   await image()
 } else if (cmd === 'skill') {
   const dir = dataDirOrExit()
+  ensureHook(dir)
   console.log(syncSkill(dir) ? `已更新 ${skillCopyPath(dir)}` : 'skill 已是最新版本。')
+} else if (cmd === 'sync') {
+  const dir = dataDirOrExit()
+  if (args.includes('--background')) {
+    syncInBackground(dir)
+  } else {
+    const r = syncLocal(dir, { log: (s) => console.log(`[${new Date().toISOString()}] ${s}`) })
+    for (const n of r.notes) console.log(n)
+    if (r.status === 'updated') console.log(`本地网页已更新：${path.join(dataPaths(r.dir).local, 'index.html')}`)
+  }
 } else if (SCRIPTS[cmd] || cmd === 'dev') {
   const found = locateDataDir({ flag })
   if (found) process.env.LOD_DATA = found.dir
+  if (found && cmd === 'build') ensureHook(found.dir)
   if (cmd === 'dev') {
     const { createServer } = await import('vite')
     const server = await createServer({ configFile: path.join(root, 'vite.config.mjs') })
