@@ -2,11 +2,12 @@
 import { checkCourses } from '../lib/check.mjs'
 import { requireDataDir, dataPaths } from '../lib/data-dir.mjs'
 import { skillCopyWarning } from '../lib/skill.mjs'
+import { lockfileWarning } from '../lib/local-sync.mjs'
 
 const dir = requireDataDir()
 const { courses, problems } = checkCourses(dataPaths(dir).courses)
 // skill 副本过期只提醒，不算检查失败：课程内容本身没有问题
-const warning = skillCopyWarning(dir)
+const warning = [skillCopyWarning(dir), lockfileWarning(dir)].filter(Boolean).join('\n')
 const sections = courses.reduce((n, c) => n + c.stats.total, 0)
 const written = courses.reduce((n, c) => n + c.stats.written, 0)
 if (problems.length) {

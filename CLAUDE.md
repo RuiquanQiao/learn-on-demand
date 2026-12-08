@@ -20,6 +20,7 @@
 - 读者双击打开的是数据仓库**主工作树**中的 `local-site/index.html`。agent 常在 git 工作树中写作并推送，主工作树不会随之变化，所以 `lod build`、`lod skill`、`lod init` 会在数据仓库中安装 `reference-transaction` 钩子（`lib/local-sync.mjs`）：任何工作树推送使远端分支更新后，在后台（不弹窗口）运行 `lod sync`，把主工作树快进到最新提交并重新构建。多个会话同时推送时加锁，构建期间又有推送的再构建一次；主工作树有冲突的未提交改动时不覆盖，日志在 `.git/lod-sync.log`。
 - 钩子运行时 git 会设置 `GIT_DIR` 等变量指向触发它的工作树，后台进程必须去掉这些变量。
 - `lod where` 在工作树中给出主工作树的本地网页地址。
+- 本地网页与线上网页必须逐字节相同：数据仓库提交 `package-lock.json`，CI 用 `npm ci` 安装；`lod sync` 发现锁定文件变了就先在主工作树 `npm ci` 再构建；`lod check` 在锁定文件缺失、被忽略或未提交时提醒。不提交锁定文件时，CI 每次安装最新的 vite 等依赖，压缩后的脚本与本地不同。
 
 ## 知识点与学习记录
 

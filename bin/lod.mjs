@@ -77,7 +77,7 @@ function init() {
     )
   }
   const ignore = path.join(dir, '.gitignore')
-  if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, 'node_modules/\n.cache/\ndist/\nlocal-site/\npackage-lock.json\n', 'utf8')
+  if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, 'node_modules/\n.cache/\ndist/\nlocal-site/\n', 'utf8')
   // 依赖本工具的 package.json：npm install 后即可运行 npx lod，并把 skill 复制进数据目录
   const pkg = path.join(dir, 'package.json')
   if (!fs.existsSync(pkg))
@@ -106,7 +106,7 @@ function init() {
   console.log(`已设为默认数据目录（${g}）。在任何文件夹中提问，知识都会归档到这里。`)
   if (fresh) {
     console.log('\n接下来：')
-    console.log(`  1. cd "${dir}" && npm install`)
+    console.log(`  1. cd "${dir}" && npm install（生成的 package-lock.json 要一并提交：线上网页按它安装同一版本的构建工具，与本地网页完全一致）`)
     console.log('  2. 补充 profile.md（读者画像），agent 按它决定写作深浅')
     console.log('  3. 建为 Git 仓库并推送到 GitHub，在仓库的 Settings → Pages 中把 Source 设为 GitHub Actions，即可获得线上网址')
   }

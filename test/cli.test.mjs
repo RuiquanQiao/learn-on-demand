@@ -46,13 +46,13 @@ test('lod check：数据目录中的 skill 副本过期或缺失时给出提醒�
   const copy = path.join(dir, '.claude', 'skills', 'learn-on-demand', 'SKILL.md')
 
   // 没有 package.json：不是用 npm 安装本工具的数据仓库，缺少副本不提醒
-  assert.doesNotMatch(check(), /提醒/)
+  assert.doesNotMatch(check(), /skill 副本/)
 
   fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"x"}')
   assert.match(check(), /提醒：数据目录中没有 skill 副本[\s\S]*npx lod skill/)
 
   execFileSync(process.execPath, ['bin/lod.mjs', 'skill', '--data', dir])
-  assert.doesNotMatch(check(), /提醒/)
+  assert.doesNotMatch(check(), /skill 副本/)
 
   fs.writeFileSync(copy, fs.readFileSync(copy, 'utf8') + '\n旧版规则\n')
   const out = check() // 退出码为 0，否则 execFileSync 会抛出

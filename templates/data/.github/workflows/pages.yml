@@ -19,7 +19,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: npm install --no-audit --no-fund
+      # 按 package-lock.json 安装与本地完全相同版本的构建工具
+      - run: npm ci --no-audit --no-fund
       - run: npx lod check
       # 构建网页（dist/ 发布到线上；与本地双击打开的 local-site/ 为同一份文件）
       - run: npx lod build
