@@ -16,7 +16,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { locateDataDir, readDataConfig, dataPaths, globalConfigPath, CONFIG_FILE } from '../lib/data-dir.mjs'
 import { syncSkill, skillCopyPath } from '../lib/skill.mjs'
-import { installHook, readerDataDir, syncLocal, syncInBackground } from '../lib/local-sync.mjs'
+import { spawnSync } from 'node:child_process'
+import { installHook, readerDataDir, syncLocal, syncInBackground, toolOutdated, npmCi } from '../lib/local-sync.mjs'
 
 // 安装推送后自动更新本地网页的 git 钩子；失败不影响命令本身
 function ensureHook(dir) {
@@ -43,6 +44,22 @@ function takeOption(args, name) {
 const args = process.argv.slice(2)
 const flag = takeOption(args, '--data')
 const cmd = args.shift()
+
+// 工作树中装的本工具版本与 package-lock.json 记录的不同时（别的会话更新了本工具），先按记录重装，再用新装的版本运行同一条命令
+if (cmd && !['help', '--help', '-h', 'init'].includes(cmd) && !process.env.LOD_TOOL_UPDATED) {
+  const found = locateDataDir({ flag })
+  if (found && toolOutdated(found.dir)) {
+    console.log('本工作树安装的 learn-on-demand 与 package-lock.json 记录的版本不同，正在按记录重新安装（npm ci）……')
+    try {
+      npmCi(found.dir)
+    } catch (e) {
+      console.error(`重新安装失败，请在 ${found.dir} 中运行 npm ci：${String(e.stderr || e.message).split('\n')[0]}`)
+      process.exit(1)
+    }
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, LOD_TOOL_UPDATED: '1' } })
+    process.exit(r.status ?? 1)
+  }
+}
 
 const USAGE = fs
   .readFileSync(fileURLToPath(import.meta.url), 'utf8')

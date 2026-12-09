@@ -318,3 +318,44 @@ test('在工作树中构建：工作树与主目录安装的本工具版本不�
   assert.match(out, /版本不同/)
   assert.ok(!fs.existsSync(path.join(main, 'local-site', 'index.html')), '不应装为读者的本地网页')
 })
+
+// 工作树中装的本工具：把本仓库的 bin/ 与 lib/ 复制进 node_modules/learn-on-demand，并写入两份锁定文件中记录的版本
+function installTool(dir, { locked, installed }) {
+  const pkg = path.join(dir, 'node_modules', 'learn-on-demand')
+  for (const d of ['bin', 'lib']) fs.cpSync(path.resolve(d), path.join(pkg, d), { recursive: true })
+  const lock = (resolved) => JSON.stringify({ lockfileVersion: 3, packages: { 'node_modules/learn-on-demand': { resolved } } })
+  fs.writeFileSync(path.join(dir, 'package-lock.json'), lock(locked))
+  fs.writeFileSync(path.join(dir, 'node_modules', '.package-lock.json'), lock(installed))
+  return path.join(pkg, 'bin', 'lod.mjs')
+}
+
+test('toolOutdated：工作树中运行的是自己装的本工具、且与 package-lock.json 记录的版本不同时为真', async () => {
+  const { toolOutdated } = await import('../lib/local-sync.mjs')
+  const { main, wt } = setup()
+  const bin = installTool(wt, { locked: 'git+ssh://x#new', installed: 'git+ssh://x#old' })
+  assert.equal(toolOutdated(wt, bin), true)
+  assert.equal(toolOutdated(wt, LOD), false, '直接在本工具仓库中运行时不算')
+  installTool(wt, { locked: 'git+ssh://x#new', installed: 'git+ssh://x#new' })
+  assert.equal(toolOutdated(wt, bin), false)
+  // 主目录的依赖由 lod sync 持锁更新，这里不动
+  const mainBin = installTool(main, { locked: 'git+ssh://x#new', installed: 'git+ssh://x#old' })
+  assert.equal(toolOutdated(main, mainBin), false)
+})
+
+test('工作树中的 lod 已过时：先按 package-lock.json 重新安装，再用新装的版本运行同一条命令', () => {
+  const { wt } = setup()
+  const bin = installTool(wt, { locked: 'git+ssh://x#new', installed: 'git+ssh://x#old' })
+  // npm ci 的替身：把新版本装进 node_modules（新的 lod 只打印收到的参数），并更新已安装记录
+  const npm = path.join(path.dirname(wt), 'fake-npm.mjs')
+  fs.writeFileSync(
+    npm,
+    `import fs from 'node:fs'; import path from 'node:path'
+const d = process.argv[2]
+fs.writeFileSync(path.join(d, 'node_modules', 'learn-on-demand', 'bin', 'lod.mjs'), "console.log('NEW-TOOL ' + process.argv.slice(2).join(' '))")
+fs.copyFileSync(path.join(d, 'package-lock.json'), path.join(d, 'node_modules', '.package-lock.json'))
+`,
+  )
+  const out = execFileSync(process.execPath, [bin, 'skill', '--data', wt], { encoding: 'utf8', env: { ...gitEnv, LOD_SYNC_NPM: npm } })
+  assert.match(out, /正在按记录重新安装/)
+  assert.match(out, /NEW-TOOL skill --data/)
+})
