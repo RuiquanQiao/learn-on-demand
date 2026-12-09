@@ -260,3 +260,61 @@ test('钩子：不覆盖别人的同名钩子；数据目录不是仓库根目�
   fs.mkdirSync(path.join(main, 'sub'))
   assert.equal(installHook(path.join(main, 'sub')), 'not-root')
 })
+
+test('buildBin：主目录装有本工具时用它构建（与 package-lock.json 一致），不用发起 lod sync 的那一份', async () => {
+  const { buildBin } = await import('../lib/local-sync.mjs')
+  const { main } = setup()
+  assert.equal(buildBin(main), LOD, '主目录未安装时用当前运行的这一份')
+  const own = path.join(main, 'node_modules', 'learn-on-demand', 'bin', 'lod.mjs')
+  fs.mkdirSync(path.dirname(own), { recursive: true })
+  fs.writeFileSync(own, '')
+  assert.equal(buildBin(main), own)
+})
+
+test('withMainLock：在主目录中构建期间，别的会话推送触发的 lod sync 只排队，不重装依赖、不构建；构建结束后释放锁', async () => {
+  const { withMainLock, syncLocal } = await import('../lib/local-sync.mjs')
+  const { main, wt } = setup()
+  const lock = path.join(main, '.git', 'lod-sync.lock')
+  const pending = path.join(main, '.git', 'lod-sync.pending')
+  process.env.LOD_SYNC_NO_SPAWN = '1'
+  let built = 0
+  try {
+    await withMainLock(main, async () => {
+      assert.ok(fs.existsSync(lock), '构建期间持有锁')
+      writeAndPush(wt, 'b.md')
+      const r = syncLocal(wt, { build: () => built++ })
+      assert.equal(r.status, 'queued')
+    })
+  } finally {
+    delete process.env.LOD_SYNC_NO_SPAWN
+  }
+  assert.equal(built, 0)
+  assert.ok(!fs.existsSync(lock), '构建结束后释放锁')
+  assert.ok(fs.existsSync(pending), '排队的更新留待补做')
+  // 由 lod sync 发起的构建不再取锁（lod sync 已持有），否则会互相等待
+  process.env.LOD_IN_SYNC = '1'
+  try {
+    fs.mkdirSync(lock)
+    assert.equal(await withMainLock(main, () => 'ran', { wait: 0 }), 'ran')
+    assert.ok(fs.existsSync(lock), '不应释放 lod sync 持有的锁')
+  } finally {
+    delete process.env.LOD_IN_SYNC
+  }
+})
+
+test('在工作树中构建：工作树与主目录安装的本工具版本不同时，不装为读者的本地网页（留给推送后的 lod sync）', () => {
+  const { main, wt } = setup()
+  // 主目录装的是另一个版本：node_modules/.package-lock.json 与本仓库的不同
+  fs.mkdirSync(path.join(main, 'node_modules'), { recursive: true })
+  fs.writeFileSync(path.join(main, 'node_modules', '.package-lock.json'), '{"other":true}')
+  const course = path.join(wt, 'courses', 'net')
+  fs.mkdirSync(path.join(course, 'intro'), { recursive: true })
+  fs.writeFileSync(path.join(course, 'index.md'), '---\ntitle: 网络\n---\n')
+  fs.writeFileSync(path.join(course, 'intro', 'index.md'), '---\ntitle: 概述\norder: 10\n---\n')
+  fs.writeFileSync(path.join(course, 'intro', 'vpn.md'), '---\ntitle: 虚拟专用网\norder: 10\nstatus: written\n---\n\n## 要解决的问题 {#vpn-goals}\n\n正文。\n')
+  git(wt, 'add', '.')
+  git(wt, 'commit', '-qm', 'learn')
+  const out = execFileSync(process.execPath, [LOD, 'build', '--data', wt], { encoding: 'utf8', env: gitEnv })
+  assert.match(out, /版本不同/)
+  assert.ok(!fs.existsSync(path.join(main, 'local-site', 'index.html')), '不应装为读者的本地网页')
+})

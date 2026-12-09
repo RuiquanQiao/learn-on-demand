@@ -145,6 +145,8 @@ test('搜索：Ctrl K 打开，中文词在句中也能搜到，回车跳到对�
   await page.keyboard.up('Control')
   assert.equal(await visible(page, '.lod-search-panel'), true)
   await page.type('.lod-search-input', '安全关联')
+  // 搜索索引在打开搜索时才加载（app/content.js）
+  await page.waitForSelector('.lod-search-item', { timeout: 5000 })
   const first = await page.$eval('.lod-search-item', (a) => a.getAttribute('href'))
   assert.match(first, /ipsec-vpn#/)
   assert.ok(await page.$('.lod-search-item mark'))
@@ -163,6 +165,7 @@ test('搜索：按标题找到未编写的节；无结果时给出提示；Esc �
   const { page } = await open(VPN)
   await page.click('.lod-search-btn')
   await page.type('.lod-search-input', '拥塞控制')
+  await page.waitForSelector('.lod-search-item', { timeout: 5000 })
   const hrefs = await page.$$eval('.lod-search-item', (as) => as.map((a) => a.getAttribute('href')))
   assert.ok(hrefs.some((h) => /congestion-control/.test(h)))
   await page.$eval('.lod-search-input', (i) => i.select())
