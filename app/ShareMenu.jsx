@@ -2,7 +2,7 @@
 // 链接一律给线上网址：即使在本地双击打开的网页中复制，发给别人也能直接打开。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Menu, useDismiss } from './Popover.jsx'
-import content from 'virtual:lod-content'
+import content, { pageOf, coursePages } from './content.js'
 import { onlineUrl, courseMarkdown, safeFileName, setSite, SITE_URL } from '../lib/export.mjs'
 import { showToast } from './Progress.jsx'
 
@@ -61,7 +61,8 @@ export function ShareButton({ course, route, title, section = true }) {
   useDismiss(open, close, ref)
   useEffect(() => setOpen(false), [route])
 
-  const md = section ? content.pages[route]?.md : courseMarkdown(course, (r) => content.pages[r]?.md)
+  // 本课程的内容加载完成之前没有可导出的 Markdown，菜单中暂不显示该项
+  const md = section ? pageOf(route)?.md : coursePages(course.slug) ? courseMarkdown(course, (r) => pageOf(r)?.md) : null
   const act = (fn) => () => {
     setOpen(false)
     fn()

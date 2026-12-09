@@ -3,7 +3,7 @@
 // 默认对比「上次阅读时的版本」：读者打开某节时记下当时的版本号，之后本节被修订，再次打开即标出改动，
 // 选择「标为已读」后不再提示。读者也可以在面板中选任一以往版本对比，或不标出修改。
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
-import content from 'virtual:lod-content'
+import { pageOf } from './content.js'
 import { useDismiss } from './Popover.jsx'
 
 /* ---------- 状态：当前节的对比设置，顶栏、面板、正文共用 ---------- */
@@ -25,13 +25,15 @@ function markSeen(route, h) {
 
 /** 进入某节时决定默认对比的版本；首次打开或没有新修订时记下当前版本 */
 function init(route) {
-  const rev = route ? content.pages[route]?.rev : null
-  if (!rev) return { route, rev: null }
+  const page = pageOf(route)
+  const rev = page?.rev
+  // 课程内容尚未加载时不记作「没有修订」，加载完成后重新判断（见 snapshot）
+  if (!rev) return { route, rev: null, loaded: !!page }
   const seen = readSeen()[route]
   if (seen && seen !== rev.h && rev.versions.some((v) => v.h === seen))
     return { route, rev, base: seen, mode: 'mark', unread: true, lastRead: seen, open: false }
   markSeen(route, rev.h)
-  return rev.versions.length ? { route, rev, base: '', mode: 'mark', unread: false, lastRead: null, open: false } : { route, rev: null }
+  return rev.versions.length ? { route, rev, base: '', mode: 'mark', unread: false, lastRead: null, open: false } : { route, rev: null, loaded: true }
 }
 
 let cur = { route: undefined, rev: null }
@@ -39,7 +41,7 @@ const listeners = new Set()
 const emit = () => listeners.forEach((f) => f())
 const subscribe = (f) => (listeners.add(f), () => listeners.delete(f))
 function snapshot(route) {
-  if (cur.route !== route) cur = init(route)
+  if (cur.route !== route || (route && !cur.loaded && !cur.rev && pageOf(route))) cur = init(route)
   return cur
 }
 function update(patch) {

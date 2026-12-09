@@ -24,6 +24,8 @@ async function open(hash, { width = 1440, height = 900 } = {}) {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   await page.setViewport({ width, height })
   await page.goto(base + hash, { waitUntil: 'load' })
+  // 节的正文按需加载（app/content.js），等加载完成
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await page.waitForSelector('.lod-share-btn')
   return { page, errors }
 }

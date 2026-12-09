@@ -1,6 +1,6 @@
 // 网页构建配置。
-// 产物是 dist/ 下的 index.html（脚本、样式、课程内容全部内联）、fonts/<字体>.js（按需加载的字体子集，
-// 用普通 script 标签加载，双击打开时同样可用）以及 courses/public 中的演示文件。
+// 产物是 dist/ 下的 index.html（脚本、样式、课程结构内联）、content/*.js（各课程正文与搜索索引，按需加载）、
+// fonts/<字体>.js（按需加载的字体子集）以及 courses/public 中的演示文件。content 与 fonts 都用普通 script 标签加载，双击打开时同样可用。
 // 本地双击打开的版本与线上版本是同一份产物，见 scripts/build.mjs。
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,6 +12,7 @@ import { buildContent } from './lib/content.mjs'
 import { FONT_SETS, buildFontScript } from './lib/fonts.mjs'
 import { requireDataDir, readDataConfig, dataPaths } from './lib/data-dir.mjs'
 import { setSite } from './lib/export.mjs'
+import { splitContent } from './lib/split.mjs'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
 // 课程等学习数据在独立的数据目录中（见 lib/data-dir.mjs），产物也写回数据目录
@@ -22,7 +23,15 @@ const coursesDir = data.courses
 const VIRTUAL = 'virtual:lod-content'
 const RESOLVED = '\0' + VIRTUAL
 
-/** 把课程内容作为虚拟模块提供给网页；开发时课程文件变化后自动刷新。 */
+// 课程内容每次构建只读一遍（要读 Git 历史，数据多时较慢）；开发时课程文件变化后清空重读
+let built = null
+const content = () => (built ||= buildContent(coursesDir))
+const split = () => (content().split ||= splitContent({ ...content(), site }))
+
+/**
+ * 课程结构作为虚拟模块内联进网页；各课程的正文与搜索索引写成 content/ 下按需加载的脚本（见 lib/split.mjs）。
+ * 开发时课程文件变化后自动刷新。
+ */
 function lodContent() {
   return {
     name: 'lod-content',
@@ -31,28 +40,39 @@ function lodContent() {
     },
     load(id) {
       if (id !== RESOLVED) return
-      const { courses, pages, search, glyphs, broken } = buildContent(coursesDir)
+      const { broken } = content()
       if (broken.length) this.error('教科书中有失效的站内链接：\n' + broken.join('\n'))
       // 防止正文中的 </script> 截断内联脚本
-      const json = JSON.stringify({ courses, pages, search, glyphs, site }).replace(/<\/(script)/gi, '<\\/$1')
+      const json = JSON.stringify(split().main).replace(/<\/(script)/gi, '<\\/$1')
       return `export default ${json}`
+    },
+    generateBundle() {
+      for (const { name, source } of split().files) this.emitFile({ type: 'asset', fileName: name, source })
     },
     configureServer(server) {
       server.watcher.add(coursesDir)
       const reload = (file) => {
         if (!path.resolve(file).startsWith(coursesDir) || !file.endsWith('.md')) return
+        built = null
         const mod = server.moduleGraph.getModuleById(RESOLVED)
         if (mod) server.moduleGraph.invalidateModule(mod)
         server.ws.send({ type: 'full-reload' })
       }
       server.watcher.on('change', reload).on('add', reload).on('unlink', reload)
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url || '').split('?')[0].replace(/^\//, '')
+        const file = url.startsWith('content/') && split().files.find((f) => f.name === url)
+        if (!file) return next()
+        res.setHeader('Content-Type', 'text/javascript; charset=utf-8')
+        res.end(file.source)
+      })
     },
   }
 }
 
 /** 网页上可能出现的全部文字：课程内容、界面文字、ASCII 可见字符 */
 function allText() {
-  const { courses, pages } = buildContent(coursesDir)
+  const { courses, pages } = content()
   const appDir = path.join(root, 'app')
   const ui = fs
     .readdirSync(appDir)

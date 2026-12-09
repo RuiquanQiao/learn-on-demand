@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import content from 'virtual:lod-content'
+import content, { useLazy, request } from './content.js'
 import { useRoute, resolve, href } from './route.js'
-import { Gallery, CourseHome, ChapterHome, SectionPage, Missing, CourseBand } from './Pages.jsx'
+import { Gallery, CourseHome, ChapterHome, SectionPage, SectionLoading, Missing, CourseBand } from './Pages.jsx'
 import Sidebar from './Sidebar.jsx'
 import { AsideOutline, OutlineDropdown } from './Outline.jsx'
 import Search from './Search.jsx'
@@ -35,7 +35,10 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const pageData = page.kind === 'section' ? content.pages[route.path] : null
+  // 本课程各节的正文等在第一次进入这门课程时加载（见 app/content.js）
+  const lazy = useLazy(page.course && page.kind !== 'missing' ? `course:${page.course.slug}` : null)
+  const pageData = page.kind === 'section' && lazy.state === 'ready' ? lazy.data[route.path] : null
+  const ready = page.kind !== 'section' || !!pageData
 
   // 应用阅读设置：课程主题（跟随课程时）或用户选定的配色与字体
   const course = page.course && page.kind !== 'missing' ? page.course : null
@@ -54,8 +57,11 @@ export default function App() {
   // 换页时回到顶部或跳到指定小标题；关闭抽屉
   useEffect(() => {
     setDrawerOpen(false)
-    requestAnimationFrame(() => scrollToAnchor(route.anchor))
   }, [route.path, route.anchor])
+  // 节的正文加载完成后才能跳到小标题
+  useEffect(() => {
+    if (ready) requestAnimationFrame(() => scrollToAnchor(route.anchor))
+  }, [route.path, route.anchor, ready])
 
   useEffect(() => {
     const titles = {
@@ -107,7 +113,7 @@ export default function App() {
         <a className="lod-brand" href="#/">按需学习</a>
         {pageTools && <div className="lod-top-tools">{pageTools}</div>}
         <nav className="lod-top-nav" aria-label="站点">
-          <button type="button" className="lod-search-btn" onClick={() => setSearchOpen(true)} aria-label="搜索">
+          <button type="button" className="lod-search-btn" onClick={() => setSearchOpen(true)} onPointerEnter={() => request('search')} onFocus={() => request('search')} aria-label="搜索">
             <IconSearch />
             <span className="lod-search-btn-text">搜索</span>
             <kbd>Ctrl K</kbd>
@@ -168,7 +174,7 @@ export default function App() {
           {page.kind === 'gallery' && <Gallery courses={content.courses} />}
           {page.kind === 'course' && <CourseHome course={page.course} />}
           {page.kind === 'chapter' && <ChapterHome course={page.course} chapter={page.chapter} />}
-          {page.kind === 'section' && <SectionPage {...page} html={pageData.html} />}
+          {page.kind === 'section' && (pageData ? <SectionPage {...page} html={pageData.html} /> : <SectionLoading {...page} failed={lazy.state === 'failed'} retry={lazy.retry} />)}
           {page.kind === 'progress' && <ProgressPage />}
           {page.kind === 'footprint' && <FootprintPage />}
           {page.kind === 'missing' && <Missing course={page.course} />}
@@ -182,7 +188,7 @@ export default function App() {
       <ImageViewer />
       <TipLayer />
       {GLYPH_DEFS && <svg className="lod-glyphs" aria-hidden="true" focusable="false" dangerouslySetInnerHTML={{ __html: `<defs>${GLYPH_DEFS}</defs>` }} />}
-      {searchOpen && <Search index={content.search} onClose={() => setSearchOpen(false)} />}
+      {searchOpen && <Search onClose={() => setSearchOpen(false)} />}
     </div>
   )
 }

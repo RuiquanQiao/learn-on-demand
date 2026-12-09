@@ -222,7 +222,9 @@ test('在工作树中提交后构建（尚未推送）：读者的本地网页�
   git(wt, 'commit', '-qm', 'learn')
   const out = execFileSync(process.execPath, [LOD, 'build', '--data', wt], { encoding: 'utf8', env: gitEnv })
   assert.match(out, /读者打开的本地网页/)
-  assert.match(localPage(main), /ZQX-7731/)
+  // 正文在按需加载的 content/ 文件中（lib/split.mjs）
+  const dir = path.join(main, 'local-site', 'content')
+  assert.match(fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join(''), /ZQX-7731/)
   assert.notEqual(git(main, 'rev-parse', 'HEAD'), git(wt, 'rev-parse', 'HEAD'), '尚未推送，主目录的提交不变')
 })
 

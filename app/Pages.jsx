@@ -168,6 +168,35 @@ function neighbours(course, section) {
   return [all[i - 1] || null, all[i + 1] || null]
 }
 
+/** 本课程的内容尚在加载或加载失败时的节页面：标题照常显示，正文处给出状态 */
+export function SectionLoading({ course, chapter, section, failed, retry }) {
+  return (
+    <article className="lod-page lod-section" aria-busy={!failed}>
+      <p className="lod-crumb">
+        <a href={href(`${course.slug}/${chapter.slug}`)}>
+          第 {chapter.number} 章　{chapter.title}
+        </a>
+      </p>
+      <h1 className="lod-sec-title" lang={langOf(course)}>
+        <span className="lod-hnum">{section.number}</span>
+        {section.title}
+      </h1>
+      {failed ? (
+        <div className="lod-load-failed" role="alert">
+          <p>无法加载本节内容。</p>
+          <button type="button" className="lod-btn" onClick={retry}>
+            重试
+          </button>
+        </div>
+      ) : (
+        <p className="lod-loading" role="status">
+          正在加载本节内容……
+        </p>
+      )}
+    </article>
+  )
+}
+
 export function SectionPage({ course, chapter, section, html }) {
   const [prev, next] = neighbours(course, section)
   const docRef = useRef(null)

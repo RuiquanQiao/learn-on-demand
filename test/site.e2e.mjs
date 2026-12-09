@@ -28,6 +28,8 @@ async function open(hash = '#/', { width = 1440, height = 900, dark = false } = 
   await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }])
   await page.setViewport({ width, height })
   await page.goto(base + hash, { waitUntil: 'load' })
+  // 节的正文按需加载（app/content.js），等加载完成
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await page.waitForSelector('.lod-top', { timeout: 5000 })
   return { page, errors }
 }
@@ -100,6 +102,8 @@ test('外观：切换深浅色，刷新后保持', async () => {
   await page.click('.lod-theme-btn')
   assert.equal(await dark(), true)
   await page.reload({ waitUntil: 'load' })
+  // 节的正文按需加载（app/content.js），等加载完成
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await page.waitForSelector('.lod-top')
   assert.equal(await dark(), true)
   await page.click('.lod-theme-btn')
@@ -321,6 +325,10 @@ test('阅读设置：选择配色、字体、字号后立即生效，字体按�
   assert.equal(await page.$('.lod-settings'), null)
 
   await page.reload({ waitUntil: 'load' })
+
+  // 节的正文按需加载（app/content.js），等加载完成
+
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await page.waitForSelector('.lod-top')
   await until(page, () => document.querySelector('style[data-lod-font="song"]'))
   st = await htmlState(page)
@@ -470,4 +478,69 @@ test('英文课程：正文 lang 为 en，段首不缩进，两端对齐只拉�
   assert.equal(r.hyphens, 'auto')
   assert.equal(r.justify, 'inter-word')
   await page.close()
+})
+
+// ---------- 按需加载（app/content.js、lib/split.mjs） ----------
+
+test('按需加载：index.html 不含各节正文；打开某节只加载本课程的文件，搜索索引在打开搜索时才加载', async () => {
+  const html = fs.readFileSync(path.join(site, 'index.html'), 'utf8')
+  assert.ok(!html.includes('ESP 加在每个分组上的开销占比为'), 'index.html 中不应有正文')
+  const files = fs.readdirSync(path.join(site, 'content'))
+  assert.ok(files.some((f) => /^course-computer-networks-[0-9a-f]{10}\.js$/.test(f)), files.join(', '))
+  assert.ok(files.some((f) => /^search-[0-9a-f]{10}\.js$/.test(f)), files.join(', '))
+
+  const loaded = (page) => page.$$eval('script[src^="content/"]', (s) => s.map((x) => x.getAttribute('src').replace(/-[0-9a-f]+\.js$/, '')))
+  const g = await open('#/')
+  assert.deepEqual(await loaded(g.page), [], '首页不加载任何课程的正文')
+  assert.deepEqual(g.errors, [])
+  await g.page.close()
+
+  const { page, errors } = await open(VPN)
+  assert.deepEqual(await loaded(page), ['content/course-computer-networks'])
+  assert.ok(await page.$('.lod-doc mjx-container'), '正文已显示')
+  await page.click('.lod-search-btn')
+  await until(page, () => !document.querySelector('.lod-search .lod-search-empty')?.textContent.includes('正在加载'))
+  await page.type('.lod-search-input', 'IPsec')
+  await until(page, () => document.querySelectorAll('.lod-search-item').length > 0)
+  assert.deepEqual((await loaded(page)).sort(), ['content/course-computer-networks', 'content/search'])
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('按需加载失败：节标题照常显示，正文处提示无法加载并提供「重试」按钮；搜索同样；窄屏不溢出', async () => {
+  // 复制一份本地网页，删掉课程与搜索的文件，模拟加载失败
+  const copy = path.resolve('.cache', 'test-tmp', 'site-missing')
+  fs.rmSync(copy, { recursive: true, force: true })
+  fs.cpSync(site, copy, { recursive: true })
+  for (const f of fs.readdirSync(path.join(copy, 'content'))) fs.rmSync(path.join(copy, 'content', f))
+  const page = await browser.newPage()
+  await page.setViewport({ width: 375, height: 812 })
+  await page.goto(pathToFileURL(path.join(copy, 'index.html')).href + VPN, { waitUntil: 'load' })
+  await page.waitForSelector('.lod-sec-title')
+  await until(page, () => document.querySelector('.lod-load-failed'))
+  const r = await page.evaluate(() => ({
+    title: document.querySelector('.lod-sec-title').textContent,
+    text: document.querySelector('.lod-load-failed').textContent,
+    retry: document.querySelector('.lod-load-failed button.lod-btn')?.textContent,
+    scroll: document.documentElement.scrollWidth > innerWidth,
+  }))
+  assert.match(r.title, /IPsec/)
+  assert.match(r.text, /无法加载本节内容/)
+  assert.equal(r.retry, '重试')
+  assert.equal(r.scroll, false)
+
+  // 文件恢复后点「重试」即显示正文
+  fs.cpSync(path.join(site, 'content'), path.join(copy, 'content'), { recursive: true })
+  await page.click('.lod-load-failed button')
+  await until(page, () => document.querySelector('.lod-doc mjx-container'))
+
+  fs.rmSync(path.join(copy, 'content'), { recursive: true })
+  await page.goto(pathToFileURL(path.join(copy, 'index.html')).href + '#/', { waitUntil: 'load' })
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForSelector('.lod-search-btn')
+  await page.click('.lod-search-btn')
+  await until(page, () => document.querySelector('.lod-search .lod-load-failed'))
+  assert.match(await page.$eval('.lod-search .lod-load-failed', (e) => e.textContent), /无法加载搜索索引.*重试/)
+  await page.close()
+  fs.rmSync(copy, { recursive: true, force: true })
 })

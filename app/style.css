@@ -1382,6 +1382,12 @@ mjx-assistive-mml[display='block'] { width: 100% !important; }
 }
 @page { margin: 18mm 16mm; }
 
+/* ---------- 按需加载：加载中与加载失败（app/content.js） ---------- */
+.lod-loading { margin: 28px 0; color: var(--ink-3); font-size: 15px; }
+.lod-load-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 28px 0; color: var(--ink-2); font-size: 15px; }
+.lod-load-failed p { margin: 0; }
+.lod-search-empty.lod-load-failed { justify-content: center; margin: 0; }
+
 /* ---------- 未编写的节：标为已掌握 ---------- */
 .lod-stub-note .lod-known-btn { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--ink); }
 .lod-known-mark { width: 14px; height: 14px; border: 1.5px solid var(--ink-3); border-radius: 3px; flex: none; }

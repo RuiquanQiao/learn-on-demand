@@ -38,7 +38,7 @@ The book is written for one reader: you. A reader profile records your backgroun
 
 Also:
 
-- **One file, offline.** The site builds to a single HTML file, with fonts loaded on demand. The copy you double-click on your computer and the copy published online are byte-for-byte the same.
+- **Double-click to open, works offline.** The site builds to one HTML file; course text, the search index and fonts load on demand, so the first load is only the course list. The copy you double-click on your computer and the copy published online are byte-for-byte the same.
 - **LaTeX-style typesetting.** Numbered headings, dotted-leader tables of contents, booktabs tables and MathJax formulas.
 - **Figures that teach.** Inline SVG diagrams, interactive demos (`<Demo>`), photos of the real thing with credits, and scans of your **handwritten derivations** (`<Scan>`). The scans open in a full-screen viewer.
 - **Share and export.** Copy a link to any knowledge point, export a section or a whole course as Markdown, or print to PDF.

@@ -34,14 +34,20 @@ async function open({ seen = 'fresh', width = 1440, height = 900 } = {}) {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   await page.setViewport({ width, height })
   await page.goto(base + VPN, { waitUntil: 'load' })
+  // 节的正文按需加载（app/content.js），等加载完成
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await page.evaluate(() => localStorage.clear())
   if (seen === 'oldest') {
     await page.reload({ waitUntil: 'load' })
+    // 节的正文按需加载（app/content.js），等加载完成
+    await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
     await openPanel(page)
     const h = await page.$$eval('.lod-rev-item[data-h]', (e) => e.at(-1).dataset.h)
     await page.evaluate((r, h) => localStorage.setItem('lod-seen', JSON.stringify({ [r]: h })), ROUTE, h)
   }
   await page.reload({ waitUntil: 'load' })
+  // 节的正文按需加载（app/content.js），等加载完成
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await page.waitForSelector('.lod-rev-btn-top')
   return { page, errors }
 }
@@ -111,6 +117,8 @@ test('上次阅读后有修订：标题下提示、顶栏按钮带圆点、正�
   await page.click('.lod-rev-read')
   await until(page, (s) => !document.querySelector('.lod-rev-notice, .lod-rev-btn-top .lod-dot, ' + s), MARKS)
   await page.reload({ waitUntil: 'load' })
+  // 节的正文按需加载（app/content.js），等加载完成
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await page.waitForSelector('.lod-rev-btn-top')
   assert.equal(await count(page, '.lod-rev-notice, .lod-rev-btn-top .lod-dot, ' + MARKS), 0)
   assert.deepEqual(errors, [])

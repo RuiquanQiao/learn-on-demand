@@ -41,11 +41,15 @@ async function open(hash, { width = 1280, height = 900, seed = SEED, dark = fals
   ])
   await page.setViewport({ width, height })
   await page.goto(base + hash, { waitUntil: 'load' })
+  // 节的正文按需加载（app/content.js），等加载完成
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await page.evaluate((s) => {
     localStorage.clear()
     if (s) localStorage.setItem('lod-progress', JSON.stringify(s))
   }, seed)
   await page.reload({ waitUntil: 'load' })
+  // 节的正文按需加载（app/content.js），等加载完成
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await page.waitForSelector('.lod-top', { timeout: 5000 })
   return { page, errors }
 }
@@ -187,15 +191,27 @@ test('未编写的节：可标为已掌握，目录显示「已掌握」，学�
   assert.match(await page.$eval('.lod-stub-note', (e) => e.textContent), /已标为已掌握（\d{4} 年 \d+ 月 \d+ 日），本节无需编写/)
 
   await page.goto(base + '#/computer-networks/link-layer', { waitUntil: 'load' })
+
+  // 节的正文按需加载（app/content.js），等加载完成
+
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await page.waitForSelector('.lod-toc-row')
   const right = await page.$$eval('.lod-toc-row', (rs) => rs.find((r) => r.textContent.includes('链路层概述'))?.querySelector('.lod-toc-right').textContent)
   assert.equal(right, '已掌握')
 
   await page.goto(base + '#/footprint', { waitUntil: 'load' })
+
+  // 节的正文按需加载（app/content.js），等加载完成
+
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await page.waitForSelector('.lod-fp-entry')
   assert.match(await page.$eval('.lod-fp-entry', (e) => e.innerText), /1 节标为已掌握，无需编写/)
 
   await page.goto(base + STUB, { waitUntil: 'load' })
+
+  // 节的正文按需加载（app/content.js），等加载完成
+
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await (await page.waitForSelector('.lod-known-btn')).click()
   await until(page, () => !document.querySelector('.lod-stub-note.is-known'))
   await page.close()

@@ -27,9 +27,13 @@ async function open(hash, { width = 1440, height = 900, fresh = true } = {}) {
   await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }])
   await page.setViewport({ width, height })
   await page.goto(base + hash, { waitUntil: 'load' })
+  // 节的正文按需加载（app/content.js），等加载完成
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   if (fresh) {
     await page.evaluate(() => localStorage.clear())
     await page.reload({ waitUntil: 'load' })
+    // 节的正文按需加载（app/content.js），等加载完成
+    await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   }
   await page.waitForSelector('.lod-top', { timeout: 5000 })
   return { page, errors }
@@ -182,6 +186,10 @@ test('状态刷新后保持；学习概况与继续学习指向最近标为学�
   assert.equal(await page.$$eval('.lod-chart-bar', (b) => b.length), 1)
 
   await page.reload({ waitUntil: 'load' })
+
+  // 节的正文按需加载（app/content.js），等加载完成
+
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await page.waitForSelector('.lod-continue')
   await page.click('.lod-continue')
   await until(page, (id) => {
@@ -265,6 +273,8 @@ test('旧版按标题锚点保存的学习记录，打开网页时自动迁移�
     t,
   )
   await page.reload({ waitUntil: 'load' })
+  // 节的正文按需加载（app/content.js），等加载完成
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await page.waitForSelector('.lod-kp-chip')
   assert.equal(await page.$eval('#vpn-goals', (h) => h.closest('.lod-kp-sec').dataset.state), 'learned')
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('lod-progress')))

@@ -2,8 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { search, snippet } from '../lib/search-index.mjs'
 import { href } from './route.js'
 import { IconSearch } from './icons.jsx'
+import { useLazy } from './content.js'
 
-export default function Search({ index, onClose }) {
+const NONE = []
+
+export default function Search({ onClose }) {
+  // 搜索索引在第一次打开搜索时加载（见 app/content.js）
+  const lazy = useLazy('search')
+  const index = lazy.data || NONE
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const input = useRef(null)
@@ -62,8 +68,17 @@ export default function Search({ index, onClose }) {
           </button>
         </div>
         <div className="lod-search-list" role="listbox" ref={list}>
-          {!q.trim() && <p className="lod-search-empty">输入关键词，搜索全部课程的标题与正文。</p>}
-          {q.trim() && !results.length && <p className="lod-search-empty">无相关结果。</p>}
+          {lazy.state === 'loading' && <p className="lod-search-empty">正在加载搜索索引……</p>}
+          {lazy.state === 'failed' && (
+            <div className="lod-search-empty lod-load-failed">
+              <p>无法加载搜索索引。</p>
+              <button type="button" className="lod-btn" onClick={lazy.retry}>
+                重试
+              </button>
+            </div>
+          )}
+          {lazy.state === 'ready' && !q.trim() && <p className="lod-search-empty">输入关键词，搜索全部课程的标题与正文。</p>}
+          {lazy.state === 'ready' && q.trim() && !results.length && <p className="lod-search-empty">无相关结果。</p>}
           {results.map((r, i) => (
             <a
               key={r.page.r + '#' + r.sec.a}

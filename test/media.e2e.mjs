@@ -31,6 +31,8 @@ async function open(hash = VPN, { width = 1440, height = 900, dark = false } = {
   ])
   await page.setViewport({ width, height })
   await page.goto(base + hash, { waitUntil: 'load' })
+  // 节的正文按需加载（app/content.js），等加载完成
+  await page.waitForFunction(() => document.querySelector('#app > *') && !document.querySelector('.lod-loading'), { timeout: 5000 })
   await page.waitForSelector('.lod-scan', { timeout: 5000 })
   return { page, errors }
 }
