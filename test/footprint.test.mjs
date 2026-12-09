@@ -106,6 +106,23 @@ test('journal：每天的新增、编写（按学习目标 / 由提问引出）�
   assert.deepEqual(second.known.map((x) => x.section.slug), ['c'])
 })
 
+test('journal：按学习目标编写的节不算提问；同一个提问引出多节只计一次', () => {
+  const courses = sample()
+  const [a, b, c, d] = courses[0].chapters[0].sections
+  const goal = { date: '2026-12-02', q: '系统学习操作系统', kind: 'goal' }
+  const ask = { date: '2026-12-02', q: '为什么会死锁？', kind: 'question' }
+  a.questions = [goal]
+  b.questions = [ask]
+  Object.assign(c, { status: 'written', written: '2026-12-02T04:00:00Z', questions: [goal] })
+  Object.assign(d, { status: 'written', written: '2026-12-02T05:00:00Z', questions: [{ ...ask }] })
+  const day = journal(courses, emptyProgress(), D2).find((x) => x.day === D2)
+  assert.equal(day.questions.length, 1, day.questions.map((q) => q.q).join('、'))
+  assert.equal(day.questions[0].q, '为什么会死锁？')
+  assert.deepEqual(day.questions[0].places.map((x) => x.section.slug), ['b', 'd'])
+  assert.equal(day.byGoal, 1)
+  assert.equal(day.byQuestion, 2)
+})
+
 test('journal：同一天先标为已学会、又清除的知识点不算当天学会；没有进展的日子不列出', () => {
   const courses = sample()
   let p = emptyProgress()

@@ -191,6 +191,36 @@ test('中等宽度：章首页不出现空的副栏；节页副栏有本节目�
   await page.close()
 })
 
+test('公式：引用全站共用的字形定义，显示出来有实际大小', async () => {
+  const { page, errors } = await open(VPN)
+  const r = await page.evaluate(() => {
+    const uses = [...document.querySelectorAll('.lod-doc mjx-container use')]
+    const missing = uses.filter((u) => !document.getElementById(u.getAttribute('href').slice(1)))
+    const box = uses[0]?.getBBox()
+    const block = document.querySelector('.lod-doc mjx-container[display="true"]')
+    return { n: uses.length, missing: missing.length, w: box?.width, h: box?.height, paths: document.querySelectorAll('.lod-doc mjx-container path[data-c]').length, center: block && getComputedStyle(block).textAlign, sr: getComputedStyle(document.querySelector('mjx-assistive-mml')).position }
+  })
+  assert.ok(r.n > 0, '示例数据中应有公式')
+  assert.equal(r.missing, 0, '每个引用的字形都有定义')
+  assert.ok(r.w > 0 && r.h > 0, JSON.stringify(r))
+  assert.equal(r.paths, 0)
+  assert.equal(r.center, 'center')
+  assert.equal(r.sr, 'absolute', '供读屏软件使用的 MathML 不占位置')
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('窄屏 390：参考教材中的长网址换行，不撑出横向滚动', async () => {
+  const { page } = await open(VPN, { width: 390, height: 844 })
+  const r = await page.evaluate(() => {
+    const li = [...document.querySelectorAll('.lod-refs li')].find((x) => x.textContent.includes('datatracker.ietf.org'))
+    return { found: !!li, right: li && li.getBoundingClientRect().right, sw: document.documentElement.scrollWidth, w: innerWidth }
+  })
+  assert.ok(r.found, '示例数据中应有含长网址的参考教材')
+  assert.ok(r.sw <= r.w, `页面横向可滚动 ${r.sw - r.w} 像素`)
+  await page.close()
+})
+
 test('窄屏：无横向滚动；目录抽屉、本节目录下拉均可开关；课程卡片高度适中', async () => {
   const { page, errors } = await open(VPN, { width: 375, height: 812 })
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)

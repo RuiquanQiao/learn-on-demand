@@ -359,9 +359,11 @@ function Day({ e }) {
             {e.questions.map((q, k) => (
               <li key={k}>
                 <span className="lod-fp-qtext">{q.q}</span>
-                <a href={href(q.route)} className="lod-fp-qwhere">
-                  {q.section.number}　{q.section.title}
-                </a>
+                {q.places.map((it) => (
+                  <a key={it.route} href={href(it.route)} className="lod-fp-qwhere">
+                    {it.section.number}　{it.section.title}
+                  </a>
+                ))}
               </li>
             ))}
           </ol>

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { usedGlyphs } from '../lib/math.mjs'
 import { renderSection, slugify } from '../lib/render.mjs'
 import { buildContent } from '../lib/content.mjs'
 import { search, snippet, splitByHeadings } from '../lib/search-index.mjs'
@@ -68,6 +69,18 @@ test('提示框、公式正常渲染', () => {
   assert.equal((r.html.match(/<mjx-container/g) || []).length, 2)
   const plain = renderSection('::: warning\n内容\n:::', opts)
   assert.match(plain.html, /lod-callout-title">注意</)
+})
+
+test('公式：字形轮廓只定义一次，公式中用 <use> 引用；每个公式都相同的内联样式移到样式表', () => {
+  const r = renderSection('$$a^2 + a$$\n\n行内 $a$ 与 [链接](#x)', opts)
+  assert.doesNotMatch(r.html, /<path data-c=/)
+  const ids = [...r.html.matchAll(/<use href="#(mjg-[0-9a-f]{8})"/g)].map((m) => m[1])
+  assert.ok(ids.length >= 4, r.html.slice(0, 300))
+  assert.ok(new Set(ids).size < ids.length, '同一字形（a）应共用一个定义')
+  const glyphs = usedGlyphs()
+  for (const id of ids) assert.match(glyphs[id] || '', /^M/, id)
+  assert.doesNotMatch(r.html, /<mjx-(container|assistive-mml)[^>]* style=/)
+  assert.match(r.html, /href="#\/[^"]*#x"/, '页内锚点照常改写')
 })
 
 test('搜索：中文词出现在句子中间也能找到，标题命中排在正文命中之前', () => {

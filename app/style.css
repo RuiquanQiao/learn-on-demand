@@ -101,7 +101,8 @@ body {
   line-height: 1.7;
   -webkit-font-smoothing: antialiased;
 }
-.lod-page { font-family: var(--body); font-size: var(--fs); line-height: 1.85; }
+/* 长网址、长英文单词在窄屏上放不下一行时换行，不撑出横向滚动 */
+.lod-page { font-family: var(--body); font-size: var(--fs); line-height: 1.85; overflow-wrap: break-word; }
 a { color: var(--link); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -660,7 +661,16 @@ kbd {
 .lod-doc th, .lod-doc td { min-width: calc(4em + 28px); }
 .lod-doc td code { overflow-wrap: anywhere; }
 
-/* 公式 */
+/* 公式：MathJax 原本给每个公式内联的样式，统一在此给出（见 lib/math.mjs）；字形定义只有一处，不占位置 */
+mjx-container[jax='SVG'] { direction: ltr; position: relative; }
+mjx-container[jax='SVG'][display='true'] { display: block; text-align: center; margin: 1em 0; }
+mjx-assistive-mml {
+  position: absolute !important; top: 0; left: 0; display: block !important; width: auto !important;
+  padding: 1px 0 0 0 !important; border: 0 !important; overflow: hidden !important; clip: rect(1px, 1px, 1px, 1px);
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+}
+mjx-assistive-mml[display='block'] { width: 100% !important; }
+.lod-glyphs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .lod-doc mjx-container[display='true'] { display: block; margin: 1em 0; text-align: center; overflow-x: auto; overflow-y: hidden; }
 .lod-doc mjx-container svg { max-width: 100%; }
 
@@ -775,7 +785,8 @@ kbd {
 .lod-sec-foot { margin-top: 56px; padding-top: 8px; border-top: 0.8px solid var(--rule); font-size: 15px; }
 .lod-sec-foot h2 { font-family: var(--head); font-size: 17px; margin: 20px 0 8px; }
 .lod-refs { list-style: none; counter-reset: ref; margin: 0; padding: 0; }
-.lod-refs li { counter-increment: ref; display: flex; gap: 0.6em; }
+/* 弹性布局中的文字按最长的词计算最小宽度，需 anywhere 才能在网址中间换行 */
+.lod-refs li { counter-increment: ref; display: flex; gap: 0.6em; overflow-wrap: anywhere; }
 .lod-refs li::before { content: '[' counter(ref) ']'; flex: none; }
 .lod-qlist { margin: 0; padding-left: 0; list-style: none; }
 .lod-qlist li { display: flex; flex-direction: column; padding: 6px 0; border-bottom: 0.8px solid var(--rule-soft); }

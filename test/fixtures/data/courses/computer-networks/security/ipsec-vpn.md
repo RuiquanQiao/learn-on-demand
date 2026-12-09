@@ -6,6 +6,8 @@ updated: 2026-12-06
 refs:
   - source: kurose-ross-8e
     loc: "第 8.7 节 Network-Layer Security: IPsec and Virtual Private Networks"
+  - source: rfc-4301
+    loc: "https://datatracker.ietf.org/doc/html/rfc4301#section-4.4.2"
 questions:
   - date: 2026-12-06
     q: "VPN 是什么，它是怎么让我在校外访问学校内网的？（搭建本工具时的示例问题）"
@@ -139,3 +141,7 @@ ESP 首部的手推草稿如下。
 | --- | --- | --- |
 | 用户设置 | `%USERPROFILE%\.claude\settings.json` | 本机所有项目 |
 | 托管设置 | 由组织统一下发（`managed-settings.json` 等） | 组织内所有人 |
+
+ESP 加在每个分组上的开销占比为 $\frac{h}{n+h}$，分组越短，占比越高：
+
+$$\text{开销占比} = \frac{h}{n+h}$$

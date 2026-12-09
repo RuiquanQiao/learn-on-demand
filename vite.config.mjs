@@ -31,10 +31,10 @@ function lodContent() {
     },
     load(id) {
       if (id !== RESOLVED) return
-      const { courses, pages, search, broken } = buildContent(coursesDir)
+      const { courses, pages, search, glyphs, broken } = buildContent(coursesDir)
       if (broken.length) this.error('教科书中有失效的站内链接：\n' + broken.join('\n'))
       // 防止正文中的 </script> 截断内联脚本
-      const json = JSON.stringify({ courses, pages, search, site }).replace(/<\/(script)/gi, '<\\/$1')
+      const json = JSON.stringify({ courses, pages, search, glyphs, site }).replace(/<\/(script)/gi, '<\\/$1')
       return `export default ${json}`
     },
     configureServer(server) {

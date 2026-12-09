@@ -15,6 +15,11 @@ import { TipLayer } from './Popover.jsx'
 import ImageViewer from './ImageViewer.jsx'
 import { IconSearch, IconSun, IconMoon, IconMenu, IconType } from './icons.jsx'
 
+// 公式共用的字形轮廓，全站只定义一次；正文公式中用 <use href="#mjg-…"> 引用（见 lib/math.mjs）
+const GLYPH_DEFS = Object.entries(content.glyphs || {})
+  .map(([id, d]) => `<path id="${id}" d="${d}" style="stroke-width: 3;"/>`)
+  .join('')
+
 function scrollToAnchor(anchor) {
   const el = anchor && document.getElementById(anchor)
   if (el) el.scrollIntoView()
@@ -176,6 +181,7 @@ export default function App() {
       <Toaster />
       <ImageViewer />
       <TipLayer />
+      {GLYPH_DEFS && <svg className="lod-glyphs" aria-hidden="true" focusable="false" dangerouslySetInnerHTML={{ __html: `<defs>${GLYPH_DEFS}</defs>` }} />}
       {searchOpen && <Search index={content.search} onClose={() => setSearchOpen(false)} />}
     </div>
   )

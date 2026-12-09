@@ -139,3 +139,7 @@ ESP 首部的手推草稿如下。
 | --- | --- | --- |
 | 用户设置 | `%USERPROFILE%\.claude\settings.json` | 本机所有项目 |
 | 托管设置 | 由组织统一下发（`managed-settings.json` 等） | 组织内所有人 |
+
+ESP 加在每个分组上的开销占比为 $\frac{h}{n+h}$，分组越短，占比越高：
+
+$$\text{开销占比} = \frac{h}{n+h}$$
