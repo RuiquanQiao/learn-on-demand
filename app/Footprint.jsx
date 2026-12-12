@@ -1,6 +1,6 @@
 // 学习足迹（#/footprint）：提问追踪 + 版图回放 + 学习日志。
 // 三个层次与全站的三级亮度一致：新增（涉猎，最暗）→ 编写（深入，较亮）→ 学会（最亮）。
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import content from 'virtual:lod-content'
 import { href } from './route.js'
 import { useProgress, setPointStatus } from './progress-store.js'
@@ -297,6 +297,34 @@ export function QuestionPath({ places, label }) {
   )
 }
 
+/** 提问原话：超过两行时只显示前两行，可展开全文（一条消息可能很长，记录的是完整原话） */
+export function QuestionText({ text, className = '', as: Tag = 'p' }) {
+  const ref = useRef(null)
+  const [open, setOpen] = useState(false)
+  const [long, setLong] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || open) return undefined
+    const measure = () => setLong(el.scrollHeight > el.clientHeight + 1)
+    measure()
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
+    ro?.observe(el)
+    return () => ro?.disconnect()
+  }, [text, open])
+  return (
+    <div className="lod-qclamp">
+      <Tag ref={ref} className={`${className} lod-qclamp-text${open ? '' : ' is-clamped'}`}>
+        {text}
+      </Tag>
+      {(long || open) && (
+        <button type="button" className="lod-fp-more lod-qclamp-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? '收起' : '展开全文'}
+        </button>
+      )}
+    </div>
+  )
+}
+
 /** 一个提问：原话、状态、引出的各节（按学习顺序）；compact 时只读（学习概况页），不列各节，给出下一节入口 */
 export function QuestionItem({ t, compact = false }) {
   const meta = [`${md(t.date)}提问` + (t.days > 0 && t.status !== 'resolved' ? `，已过 ${t.days} 天` : '')]
@@ -308,7 +336,7 @@ export function QuestionItem({ t, compact = false }) {
     <li className={`lod-qt-item is-${t.status}`}>
       <span className="lod-qt-mark" aria-hidden="true" />
       <div className="lod-qt-body">
-        <p className="lod-qt-q">{t.q}</p>
+        <QuestionText className="lod-qt-q" text={t.q} />
         <div className="lod-qt-meta">
           {!compact && <QuestionStatus t={t} />}
           <span>{meta.join('；')}</span>
@@ -522,7 +550,7 @@ function Day({ e }) {
           <ol className="lod-fp-qs">
             {e.questions.map((q, k) => (
               <li key={k}>
-                <span className="lod-fp-qtext">{q.q}</span>
+                <QuestionText as="span" className="lod-fp-qtext" text={q.q} />
                 {q.places.map((it) => (
                   <a key={it.route} href={href(it.route)} className="lod-fp-qwhere">
                     {it.section.number}　{it.section.title}
@@ -575,7 +603,7 @@ function Day({ e }) {
           <ul className="lod-fp-qs">
             {e.resolved.map((t) => (
               <li key={t.key}>
-                <span className="lod-fp-qtext">{t.q}</span>
+                <QuestionText as="span" className="lod-fp-qtext" text={t.q} />
               </li>
             ))}
           </ul>

@@ -128,6 +128,28 @@ test('lod check：问题页的文件名、q、date、title、知识点 ID 与链
   assert.equal(has(/^questions: 课程不能以「questions」为名/), 1, problems.join('\n'))
 })
 
+test('lod check：一条消息只记一个提问——同日的 q 截取原话、带省略号或只差标点时报告；不同日、互不包含的提问不报告', async () => {
+  const { questionTextProblems } = await import('../lib/check.mjs')
+  const full = '来个教材吧，我想要知道各个英雄的特性。上哪儿去看官方文档？然后还有哪些社区里面的分享？'
+  const r = (where, q, date = '2026-12-13') => ({ where, date, q })
+  assert.deepEqual(questionTextProblems([r('a.md', full), r('b.md', full), r('c.md', '另一个提问'), r('d.md', '上哪儿去看官方文档？', '2026-12-14')]), [])
+  const p = questionTextProblems([
+    r('a.md', full),
+    r('b.md', '上哪儿去看官方文档？'),
+    r('c.md', '来个教材吧……然后还有哪些社区里面的分享？'),
+    r('d.md', '来个教材吧，我想要知道各个英雄的特性。上哪儿去看官方文档？然后还有哪些社区里面的分享'),
+  ])
+  const has = (re) => p.filter((x) => re.test(x)).length
+  assert.equal(has(/^b\.md: q「上哪儿去看官方文档？」是 a\.md 的同日记录.*的一部分/), 1, p.join('\n'))
+  assert.equal(has(/^c\.md: q 用省略号截取了原话/), 1, p.join('\n'))
+  assert.equal(has(/^d\.md: .*只差标点或空格/), 1, p.join('\n'))
+  // 接入 checkCourses：节的提问记录截取了原话时报告
+  const dir = data({ page: false })
+  const f = path.join(dir, 'ml', 'ch', 's.md')
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(Q, '为什么用 GPU 训练'))
+  assert.equal(checkCourses(dir).problems.filter((x) => /^ml\/ch\/s\.md: q「为什么用 GPU 训练」是 arch\/ch\/s\.md 的同日记录/.test(x)).length, 1)
+})
+
 test('lod links：问题页中指向某节的链接也列出', () => {
   const dir = data()
   assert.deepEqual(linksTo(dir, 'ml/ch/s').map((l) => [l.from, l.anchor]), [['questions/gpu-speed', 'matmul']])

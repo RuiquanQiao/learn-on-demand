@@ -276,7 +276,7 @@ test('提问追踪：每个提问列出引出的各节（先前置知识，后�
   assert.deepEqual(tun.links, ['#/questions/ipsec-tunnel-capture', '#/computer-networks/security/cryptography', '#/computer-networks/security/ipsec-vpn#ipsec-overview'])
   assert.match(tun.text, /未编写/)
   // 每个提问恰好一个状态控件：状态按钮（与知识点相同的 lod-kp-chip），没有另外的标签或按钮
-  const controls = await page.$$eval('.lod-qt-item', (els) => els.map((e) => [e.querySelectorAll('button').length, e.querySelectorAll('.lod-qt-meta .lod-kp-chip').length]))
+  const controls = await page.$$eval('.lod-qt-item', (els) => els.map((e) => [e.querySelectorAll('button:not(.lod-qclamp-toggle)').length, e.querySelectorAll('.lod-qt-meta .lod-kp-chip').length]))
   assert.deepEqual(controls, controls.map(() => [1, 1]))
   assert.equal(await page.$eval('.lod-qt-item .lod-kp-chip', (b) => b.textContent.trim()), '学习中')
 
@@ -321,6 +321,40 @@ test('提问追踪：状态菜单可用键盘操作，Esc 关闭后焦点回到�
   }
 })
 
+test('提问追踪：超过两行的提问原话只显示两行，可展开全文与收起；不足两行的没有展开按钮', async () => {
+  for (const opts of [{ width: 375, height: 760 }, { width: 320, height: 640, dark: true }]) {
+    const { page, errors } = await open('#/footprint', opts)
+    await page.waitForSelector('.lod-qt-item')
+    const state = (prefix) =>
+      page.evaluate((p) => {
+        const el = [...document.querySelectorAll('.lod-qt > .lod-qt-list > .lod-qt-item')].find((e) => e.querySelector('.lod-qt-q').textContent.startsWith(p))
+        const q = el.querySelector('.lod-qt-q')
+        const b = el.querySelector('.lod-qclamp-toggle')
+        const lh = parseFloat(getComputedStyle(q).lineHeight)
+        return { lines: Math.round(q.getBoundingClientRect().height / lh), cut: q.scrollHeight > q.clientHeight + 1, btn: b && b.textContent, expanded: b && b.getAttribute('aria-expanded') }
+      }, prefix)
+    const click = (prefix) =>
+      page.evaluate((p) => [...document.querySelectorAll('.lod-qt-item')].find((e) => e.querySelector('.lod-qt-q').textContent.startsWith(p)).querySelector('.lod-qclamp-toggle').click(), prefix)
+    let s = await state('隧道模式')
+    assert.deepEqual(s, { lines: 2, cut: true, btn: '展开全文', expanded: 'false' }, `宽 ${opts.width}`)
+    await click('隧道模式')
+    await until(page, () => document.querySelector('.lod-qclamp-toggle[aria-expanded="true"]'))
+    s = await state('隧道模式')
+    assert.ok(s.lines > 2 && !s.cut && s.btn === '收起', JSON.stringify(s))
+    await click('隧道模式')
+    await until(page, () => !document.querySelector('.lod-qclamp-toggle[aria-expanded="true"]'))
+    assert.equal((await state('隧道模式')).lines, 2)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, '没有横向滚动')
+    assert.deepEqual(errors, [])
+    await page.close()
+  }
+  const { page } = await open('#/footprint', { width: 1280 })
+  await page.waitForSelector('.lod-qt-item')
+  const vpn = await page.evaluate(() => [...document.querySelectorAll('.lod-qt-item')].find((e) => e.querySelector('.lod-qt-q').textContent.startsWith('VPN')).querySelector('.lod-qclamp-toggle'))
+  assert.equal(vpn, null, '一行能放下的提问没有展开按钮')
+  await page.close()
+})
+
 test('节末的提问记录：只列真正的提问，同一问题只列一次', async () => {
   const { page, errors } = await open('#/computer-networks/security/ipsec-vpn')
   const rows = await page.$$eval('.lod-qlist li', (ls) => ls.map((l) => l.querySelector('.lod-qtext').textContent))
@@ -337,7 +371,7 @@ test('提问追踪：学习概况页列出待解决的提问与继续学习的�
   assert.ok(titles.includes('待解决的提问'), titles.join('、'))
   const go = await page.$$eval('.lod-qt-go', (as) => as.map((a) => a.getAttribute('href')))
   assert.ok(go.includes('#/questions/ipsec-tunnel-capture'), '有问题页的提问先读综合解答，其末尾列出各部分的学习路径')
-  assert.equal(await page.$$eval('.lod-qt-item button', (b) => b.length), 0, '概况页只列出状态，不在此处更改')
+  assert.equal(await page.$$eval('.lod-qt-item button:not(.lod-qclamp-toggle)', (b) => b.length), 0, '概况页只列出状态，不在此处更改')
   await page.close()
   for (const opts of [{ width: 375, height: 760 }, { width: 320, height: 640, dark: true }]) {
     for (const hash of ['#/footprint', '#/progress']) {
