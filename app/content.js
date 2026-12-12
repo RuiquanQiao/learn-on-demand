@@ -46,15 +46,15 @@ export function useSearchData() {
   const states = snap.split(',')
   const text = {}
   let loaded = 0
-  let failedN = 0
+  const failedOf = [] // 正文无法加载的课程（问题页为 questions）
   keys.forEach((k, i) => {
     if (i === 0) return
     if (states[i] === 'ready') {
       loaded++
       text[k.slice('search:'.length)] = data.get(k)
-    } else if (states[i] === 'failed') failedN++
+    } else if (states[i] === 'failed') failedOf.push(k.slice('search:'.length))
   })
-  return { titles: states[0], titleData: data.get('search'), text, loaded, failed: failedN, total: keys.length - 1, version: snap }
+  return { titles: states[0], titleData: data.get('search'), text, loaded, failed: failedOf.length, failedOf, total: keys.length - 1, version: snap }
 }
 
 /** 开始加载（已加载或正在加载时不重复）；加载失败后再次调用会重试 */

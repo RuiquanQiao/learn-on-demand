@@ -27,7 +27,7 @@ function run(source) {
 
 test('splitContent：内联部分只有课程结构；每门课程一个文件，只含本课程的节（前缀相同的课程不混入）；搜索索引单独一个文件', () => {
   const { main, files } = splitContent(sample())
-  assert.deepEqual(Object.keys(main).sort(), ['courses', 'files', 'glyphs', 'site'])
+  assert.deepEqual(Object.keys(main).sort(), ['courses', 'files', 'glyphs', 'questions', 'site'])
   assert.equal(files.length, 4) // 两门课程、标题索引、一门课程（net）的搜索正文
   const byName = Object.fromEntries(files.map((f) => [f.name, f.source]))
 

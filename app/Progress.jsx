@@ -340,7 +340,7 @@ function DailyChart({ days }) {
 /** 待解决的提问：最早的三个，完整列表在学习足迹页 */
 function OpenQuestions({ progress }) {
   const today = dayKey(new Date())
-  const open = useMemo(() => questionTracks(content.courses, progress, today), [progress, today]).filter((t) => t.status !== 'resolved')
+  const open = useMemo(() => questionTracks(content.courses, progress, today, content.questions), [progress, today]).filter((t) => t.status !== 'resolved')
   if (!open.length) return null
   return (
     <section className="lod-psec">

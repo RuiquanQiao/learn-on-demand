@@ -23,7 +23,7 @@ test('二级标题按节号编号，并生成本节目录', () => {
     r.outline.map((h) => [h.level, h.num, h.text]),
     [
       [2, '8.7.1', '隧道：把分组装进分组'],
-      [3, '', '细节'],
+      [3, '8.7.1.1', '细节'],
       [2, '8.7.2', '第二个'],
     ],
   )
@@ -31,6 +31,45 @@ test('二级标题按节号编号，并生成本节目录', () => {
     r.html,
     /<h2 id="隧道-把分组装进分组"><span class="lod-hnum">8\.7\.1<\/span>隧道：把分组装进分组<\/h2>/,
   )
+})
+
+test('小标题可用二至六级：三级编号 8.7.1.1，四级及以下不编号；各级都有锚点、进本节目录；二级之前的三级不编号', () => {
+  const r = renderSection('### 引言中的小标题\n\n## 甲 {#a}\n\n### 甲一\n\n#### 甲一一 {#a11}\n\n##### 五级\n\n###### 六级\n\n### 甲二\n\n## 乙\n\n### 乙一', opts)
+  assert.deepEqual(
+    r.outline.map((h) => [h.level, h.num, h.text]),
+    [
+      [3, '', '引言中的小标题'],
+      [2, '8.7.1', '甲'],
+      [3, '8.7.1.1', '甲一'],
+      [4, '', '甲一一'],
+      [5, '', '五级'],
+      [6, '', '六级'],
+      [3, '8.7.1.2', '甲二'],
+      [2, '8.7.2', '乙'],
+      [3, '8.7.2.1', '乙一'],
+    ],
+  )
+  assert.match(r.html, /<h4 id="a11">甲一一<\/h4>/)
+  assert.match(r.html, /<h6 id="六级">六级<\/h6>/)
+  assert.match(r.html, /<h3 id="甲一"><span class="lod-hnum">8\.7\.1\.1<\/span>甲一<\/h3>/)
+  // 搜索可直达任一级小标题
+  assert.deepEqual(splitByHeadings(r.html).map((p) => p.a).filter(Boolean).length, 9)
+})
+
+test('本节目录：二级、三级始终显示，四级及以下只在正在读的知识点之下显示', async () => {
+  const { visibleHeadings } = await import('../lib/outline.mjs')
+  const o = [[2, 'a'], [3, 'a1'], [4, 'a11'], [5, 'a111'], [2, 'b'], [3, 'b1'], [4, 'b11']].map(([level, id]) => ({ level, id }))
+  const ids = (active) => visibleHeadings(o, active).map((h) => h.id)
+  assert.deepEqual(ids('a'), ['a', 'a1', 'a11', 'a111', 'b', 'b1'])
+  assert.deepEqual(ids('a111'), ['a', 'a1', 'a11', 'a111', 'b', 'b1'])
+  assert.deepEqual(ids('b1'), ['a', 'a1', 'b', 'b1', 'b11'])
+  assert.deepEqual(ids('不存在'), ['a', 'a1', 'b', 'b1'])
+})
+
+test('导出的 Markdown：二级、三级小标题补编号，与网页一致', async () => {
+  const { sectionMarkdown } = await import('../lib/export.mjs')
+  const out = sectionMarkdown('## 甲 {#a}\n\n### 甲一\n\n#### 深层 {#d}\n\n## 乙\n\n### 乙一', { route: 'net/sec/vpn', number: '8.7', title: 'VPN', courseTitle: '网络', chapterNumber: 8, chapterTitle: '安全' })
+  for (const h of ['## 8.7.1　甲', '### 8.7.1.1　甲一', '#### 深层', '## 8.7.2　乙', '### 8.7.2.1　乙一']) assert.ok(out.split('\n').includes(h), h + '\n' + out)
 })
 
 test('重复的小标题得到不同的锚点', () => {

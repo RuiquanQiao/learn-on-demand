@@ -31,11 +31,15 @@ export function useRoute() {
   return route
 }
 
-/** 把路由解析为页面：课程墙、课程、章、节，或未找到。 */
-export function resolve(courses, parts) {
+/** 把路由解析为页面：课程墙、课程、章、节、问题页（questions/<ID>），或未找到。 */
+export function resolve(courses, parts, questions = []) {
   if (parts.length === 0) return { kind: 'gallery' }
   if (parts.length === 1 && parts[0] === 'progress') return { kind: 'progress' }
   if (parts.length === 1 && parts[0] === 'footprint') return { kind: 'footprint' }
+  if (parts[0] === 'questions') {
+    const question = parts.length === 2 && questions.find((q) => q.id === parts[1])
+    return question ? { kind: 'question', question } : { kind: 'missing' }
+  }
   const course = courses.find((c) => c.slug === parts[0])
   if (!course || parts.length > 3) return { kind: 'missing' }
   if (parts.length === 1) return { kind: 'course', course }

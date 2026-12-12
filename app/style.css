@@ -86,7 +86,7 @@
 :root[data-font='kai'] { --body: 'LOD Kai', 'Kaiti SC', 'STKaiti', 'KaiTi', serif; --head: var(--body); }
 :root[data-font='cmu'] { --body: 'CMU Serif', 'LOD Song', 'Songti SC', 'SimSun', serif; --head: 'CMU Serif', 'LOD Hei', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
 /* 霞鹜文楷的粗体与常规体差别很小，加一道细描边使强调可辨 */
-:root[data-font='kai'] .lod-page :is(h1, h2, h3, h4, strong, b) { -webkit-text-stroke: 0.4px currentColor; }
+:root[data-font='kai'] .lod-page :is(h1, h2, h3, h4, h5, h6, strong, b) { -webkit-text-stroke: 0.4px currentColor; }
 :root[data-font='cmu'] .lod-page { font-synthesis: none; }
 
 * { box-sizing: border-box; }
@@ -371,12 +371,18 @@ kbd {
 }
 .lod-aside .lod-outline-link { margin-left: -1px; border-left: 2px solid transparent; }
 .lod-outline-l3 .lod-outline-link { padding-left: 26px; }
+.lod-outline-l4 .lod-outline-link { padding-left: 40px; font-size: 0.95em; }
+.lod-outline-l5 .lod-outline-link { padding-left: 52px; font-size: 0.95em; }
+.lod-outline-l6 .lod-outline-link { padding-left: 64px; font-size: 0.95em; }
 .lod-outline-num { flex: none; font-variant-numeric: tabular-nums; }
 .lod-outline-link:hover { color: var(--ink); text-decoration: none; }
 .lod-outline-link.is-active { color: var(--link); }
 .lod-aside .lod-outline-link.is-active { border-left-color: var(--link); }
 .lod-outline-dd-panel .lod-outline-link { padding-left: 0; }
 .lod-outline-dd-panel .lod-outline-l3 .lod-outline-link { padding-left: 14px; }
+.lod-outline-dd-panel .lod-outline-l4 .lod-outline-link { padding-left: 28px; }
+.lod-outline-dd-panel .lod-outline-l5 .lod-outline-link { padding-left: 40px; }
+.lod-outline-dd-panel .lod-outline-l6 .lod-outline-link { padding-left: 52px; }
 
 .lod-backdrop { display: none; }
 
@@ -384,7 +390,7 @@ kbd {
   .lod-aside { display: none; }
   .lod-drawer-btn { display: none; }
   /* 宽度不足以放右侧目录时，本节目录移到副栏；副栏只在有内容时出现 */
-  .has-sidebar.has-outline .lod-subbar { display: flex; }
+  .has-sidebar.has-outline .lod-subbar, .is-qpage.has-outline .lod-subbar { display: flex; }
   .has-outline .lod-sidebar { top: calc(var(--top-h) + var(--sub-h)); height: calc(100vh - var(--top-h) - var(--sub-h)); }
 }
 @media (max-width: 959px) {
@@ -616,10 +622,12 @@ kbd {
 .lod-doc:lang(en) > p, .lod-abstract p:lang(en) { text-indent: 0; }
 /* 两端对齐时只拉宽英文单词间距，不把夹在英文中的中文注释逐字拉开 */
 .lod-doc:lang(en), .lod-abstract p:lang(en) { hyphens: auto; text-justify: inter-word; }
-.lod-doc h2, .lod-doc h3, .lod-doc h4 { font-family: var(--head); font-weight: 700; line-height: 1.45; text-align: left; scroll-margin-top: calc(var(--top-h) + var(--sub-h) + 16px); }
+.lod-doc h2, .lod-doc h3, .lod-doc h4, .lod-doc h5, .lod-doc h6 { font-family: var(--head); font-weight: 700; line-height: 1.45; text-align: left; scroll-margin-top: calc(var(--top-h) + var(--sub-h) + 16px); }
 .lod-doc h2 { font-size: 1.3em; margin: 2em 0 0.8em; }
 .lod-doc h3 { font-size: 1.1em; margin: 1.6em 0 0.6em; }
 .lod-doc h4 { font-size: 1em; margin: 1.4em 0 0.5em; }
+.lod-doc h5 { font-size: 1em; margin: 1.2em 0 0.4em; color: var(--ink-2); }
+.lod-doc h6 { font-size: 0.95em; margin: 1.1em 0 0.4em; color: var(--ink-2); font-weight: 400; }
 .lod-doc strong, .lod-doc b { font-family: var(--head); font-weight: 700; }
 .lod-doc em { font-family: var(--kai); font-style: italic; }
 .lod-doc ul, .lod-doc ol { margin: 0 0 1em; padding-left: 2em; }
@@ -793,6 +801,7 @@ mjx-assistive-mml[display='block'] { width: 100% !important; }
 .lod-qlist li:last-child { border-bottom: 0; }
 .lod-qmeta { font-size: 13px; color: var(--ink-3); }
 .lod-qtext { font-family: var(--kai); }
+.lod-qpage-link { font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
 
 /* 上一节、下一节 */
 .lod-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 40px; padding-top: 16px; border-top: 0.8px solid var(--rule-soft); }
@@ -1382,7 +1391,7 @@ mjx-assistive-mml[display='block'] { width: 100% !important; }
   .lod-doc .lod-rev-add::before, .lod-doc .lod-rev-mod::before { display: none; }
   .lod-kp-sec::before { display: none; }
   .lod-doc .lod-kp-rail + * { margin-top: 0; }
-  .lod-doc h2, .lod-doc h3 { break-after: avoid; }
+  .lod-doc :is(h2, h3, h4, h5, h6) { break-after: avoid; }
   .lod-figure, .lod-demo, .lod-callout, table, pre { break-inside: avoid; }
   .lod-demo figcaption a::after { content: '（' attr(data-online) '）'; }
   .lod-doc a[href^='http']::after { content: '（' attr(href) '）'; font-size: 0.85em; color: var(--ink-3); word-break: break-all; }
@@ -1520,3 +1529,11 @@ mjx-assistive-mml[display='block'] { width: 100% !important; }
   .lod-fp-row { grid-template-columns: 14px minmax(0, 1fr); }
   .lod-fp-row .lod-fp-sum { grid-column: 2; }
 }
+
+/* ---------- 问题页（综合解答） ---------- */
+/* 提问原话：与节末「提问记录」同用楷体，左侧细线标出这是读者的话，不是正文 */
+.lod-qpage-ask { margin: 0 0 28px; padding: 2px 0 2px 16px; border-left: 2px solid var(--accent); }
+.lod-qpage-ask blockquote { margin: 0; font-size: 1.05em; line-height: 1.7; overflow-wrap: anywhere; }
+.lod-qpage-ask figcaption { margin-top: 4px; font-size: 13px; color: var(--ink-3); }
+.lod-qpage-note { margin: 0 0 10px; color: var(--ink-2); }
+.lod-qt-role.is-summary { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 0.8px var(--rule); }

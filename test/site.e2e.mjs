@@ -506,7 +506,7 @@ test('按需加载：index.html 不含各节正文；打开某节只加载本课
   await page.type('.lod-search-input', 'IPsec')
   await until(page, () => document.querySelectorAll('.lod-search-item').length > 0)
   // 搜索加载标题索引与各课程的正文，不加载其他课程的节内容
-  assert.deepEqual((await loaded(page)).sort(), ['content/course-computer-networks', 'content/search', 'content/search-computer-networks'])
+  assert.deepEqual((await loaded(page)).sort(), ['content/course-computer-networks', 'content/search', 'content/search-computer-networks', 'content/search-questions'])
   assert.deepEqual(errors, [])
   await page.close()
 })
@@ -576,7 +576,7 @@ test('搜索：正文加载期间先给出标题与小标题中的结果并显�
   const page = await openHeld('#/')
   await page.click('.lod-search-btn')
   await until(page, () => document.querySelector('.lod-search-status'))
-  assert.match(await page.$eval('.lod-search-status', (e) => e.textContent), /正在加载正文（0 \/ 1 门课程）/)
+  assert.match(await page.$eval('.lod-search-status', (e) => e.textContent), /正在加载正文（已加载 0 \/ 2）/)
 
   // 只出现在正文中的词：正文未到时提示仍在搜索，而不是「无相关结果」
   await page.type('.lod-search-input', '开销占比')
@@ -640,7 +640,7 @@ test('搜索：某门课程的正文无法加载时，仍按标题搜索并提�
   fs.rmSync(copy, { recursive: true, force: true })
   fs.cpSync(site, copy, { recursive: true })
   const dir = path.join(copy, 'content')
-  const textFile = fs.readdirSync(dir).find((f) => /^search-.+-[0-9a-f]{10}\.js$/.test(f))
+  const textFile = fs.readdirSync(dir).find((f) => /^search-computer-networks-[0-9a-f]{10}\.js$/.test(f))
   const saved = fs.readFileSync(path.join(dir, textFile))
   fs.rmSync(path.join(dir, textFile))
   const page = await browser.newPage()
@@ -655,7 +655,7 @@ test('搜索：某门课程的正文无法加载时，仍按标题搜索并提�
     const p = document.querySelector('.lod-search-panel').getBoundingClientRect()
     return { text: st.textContent, inside: b.right <= p.right + 0.5 && b.left >= p.left, hscroll: document.documentElement.scrollWidth > innerWidth }
   })
-  assert.match(r.text, /1 门课程的正文无法加载，这些课程暂只搜索标题与小标题。.*重试/)
+  assert.match(r.text, /1 门课程的正文无法加载，这些内容暂只搜索标题与小标题。.*重试/)
   assert.equal(r.inside, true, '「重试」按钮超出面板')
   assert.equal(r.hscroll, false)
   await page.type('.lod-search-input', '安全关联')

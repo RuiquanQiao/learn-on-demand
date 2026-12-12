@@ -228,6 +228,7 @@ const QSTATE = { open: '未开始', learning: '学习中', resolved: '已解决'
 const QCHIP = { open: 'none', learning: 'learning', resolved: 'learned', shelved: 'shelved' }
 
 function PlaceState({ p }) {
+  if (p.role === 'summary') return <span className={`lod-qt-frac${p.done ? ' is-done' : ''}`}>{p.done ? '已学会' : `已学会 ${p.learned}/${p.total}`}</span>
   if (p.section.status !== 'written') return <span className="lod-qt-frac">{p.done ? '已掌握' : '未编写'}</span>
   return <span className={`lod-qt-frac${p.done ? ' is-done' : ''}`}>{p.done ? '已学会' : `已学会 ${p.learned}/${p.total}`}</span>
 }
@@ -273,6 +274,29 @@ function QuestionStatus({ t }) {
   )
 }
 
+const ROLE_LABELS = { summary: '综合解答', prerequisite: '前置知识', answer: '解答' }
+
+/** 提问的学习路径：各节（与问题页）按学习顺序排列，带作用、所属课程（分属多门课程时）与学习进度 */
+export function QuestionPath({ places, label }) {
+  // 各节分属多门课程时才标出课程名；问题页不属于任何课程
+  const multi = new Set(places.filter((p) => p.role !== 'summary').map((p) => p.course.slug)).size > 1
+  return (
+    <ol className="lod-qt-path" aria-label={label}>
+      {places.map((p) => (
+        <li key={p.route} className={p.done ? 'is-done' : undefined}>
+          <span className={`lod-qt-role is-${p.role}`}>{ROLE_LABELS[p.role]}</span>
+          <a href={href(p.route, p.at)}>
+            {p.section.number && <span className="lod-fp-num">{p.section.number}</span>}
+            {p.section.title}
+          </a>
+          {multi && p.role !== 'summary' && <CourseName course={p.course} />}
+          <PlaceState p={p} />
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 /** 一个提问：原话、状态、引出的各节（按学习顺序）；compact 时只读（学习概况页），不列各节，给出下一节入口 */
 export function QuestionItem({ t, compact = false }) {
   const meta = [`${md(t.date)}提问` + (t.days > 0 && t.status !== 'resolved' ? `，已过 ${t.days} 天` : '')]
@@ -280,8 +304,6 @@ export function QuestionItem({ t, compact = false }) {
   else if (t.total > 0) meta.push(`已学会 ${t.learned}/${t.total} 个知识点`)
   if (compact) meta.unshift(QSTATE[t.status])
   const first = t.places.find((p) => !p.done) || t.places[0]
-  // 各节分属多门课程时才标出课程名
-  const multi = new Set(t.places.map((p) => p.course.slug)).size > 1
   return (
     <li className={`lod-qt-item is-${t.status}`}>
       <span className="lod-qt-mark" aria-hidden="true" />
@@ -292,25 +314,11 @@ export function QuestionItem({ t, compact = false }) {
           <span>{meta.join('；')}</span>
           {compact && first && (
             <a className="lod-qt-go" href={href(first.route, first.at)}>
-              继续学习：{first.section.number} {first.section.title}
+              继续学习：{first.role === 'summary' ? '综合解答' : first.section.number} {first.section.title}
             </a>
           )}
         </div>
-        {!compact && t.places.length > 0 && (
-          <ol className="lod-qt-path" aria-label="引出的各节，按学习顺序排列">
-            {t.places.map((p) => (
-              <li key={p.route} className={p.done ? 'is-done' : undefined}>
-                <span className={`lod-qt-role is-${p.role}`}>{p.role === 'prerequisite' ? '前置知识' : '解答'}</span>
-                <a href={href(p.route, p.at)}>
-                  <span className="lod-fp-num">{p.section.number}</span>
-                  {p.section.title}
-                </a>
-                {multi && <CourseName course={p.course} />}
-                <PlaceState p={p} />
-              </li>
-            ))}
-          </ol>
-        )}
+        {!compact && t.places.length > 0 && <QuestionPath places={t.places} label="引出的各节，按学习顺序排列" />}
       </div>
     </li>
   )
@@ -349,7 +357,7 @@ function QuestionTracks({ tracks }) {
       ) : (
         <>
           <p className="lod-qt-sum">
-            待解决 {open.length} 个{shelved.length > 0 && `，暂时搁置 ${shelved.length} 个`}，已解决 {done.length} 个。各节按学习顺序排列：先学前置知识，再读直接解答的一节；各节的知识点全部学会后自动视为已解决。
+            待解决 {open.length} 个{shelved.length > 0 && `，暂时搁置 ${shelved.length} 个`}，已解决 {done.length} 个。各节按学习顺序排列；涉及多节的提问另有综合解答，排在最前。全部知识点学会后自动视为已解决。
           </p>
           {open.length > 0 && (
             <ol className="lod-qt-list">
@@ -643,9 +651,9 @@ export function ProgressTabs({ current }) {
 export function FootprintPage() {
   const progress = useProgress()
   const today = dayKey(new Date())
-  const entries = useMemo(() => journal(content.courses, progress, today), [progress, today])
+  const entries = useMemo(() => journal(content.courses, progress, today, content.questions), [progress, today])
   const t = totals(content.courses, progress, today)
-  const tracks = useMemo(() => questionTracks(content.courses, progress, today), [progress, today])
+  const tracks = useMemo(() => questionTracks(content.courses, progress, today, content.questions), [progress, today])
   return (
     <div className="lod-page lod-footprint">
       <ProgressTabs current="footprint" />

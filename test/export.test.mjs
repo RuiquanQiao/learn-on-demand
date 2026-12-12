@@ -34,7 +34,7 @@ test('导出本节：标题与出处、小标题编号、去掉固定 ID、链�
   assert.ok(md.startsWith('# 8.7　虚拟专用网\n\n> 《计算机网络》第 8 章　安全。在线阅读：' + SITE_URL + '#/net/sec/vpn\n'))
   assert.match(md, /^## 8\.7\.1　要解决的问题$/m)
   assert.match(md, /^## 8\.7\.2　隧道$/m)
-  assert.match(md, /^### 细节$/m)
+  assert.match(md, /^### 8\.7\.1\.1　细节$/m)
   assert.match(md, /\[第 4\.3 节\]\(https:\/\/example\.github\.io\/learning\/#\/net\/ip\)/)
   assert.ok(md.includes(`[下文](${onlineUrl('net/sec/vpn', 'tunneling')})`))
   assert.ok(md.includes(`[此处](${SITE_URL}demos/a.html)`))

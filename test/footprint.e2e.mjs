@@ -271,8 +271,9 @@ test('提问追踪：每个提问列出引出的各节（先前置知识，后�
   assert.deepEqual(vpn.roles, ['解答'])
   assert.deepEqual(vpn.links, ['#/computer-networks/security/ipsec-vpn'])
   const tun = await item(page, '隧道模式')
-  assert.deepEqual(tun.roles, ['前置知识', '解答'])
-  assert.deepEqual(tun.links, ['#/computer-networks/security/cryptography', '#/computer-networks/security/ipsec-vpn#ipsec-overview'])
+  // 这个提问有问题页（test/fixtures/data/questions），综合解答排在最前
+  assert.deepEqual(tun.roles, ['综合解答', '前置知识', '解答'])
+  assert.deepEqual(tun.links, ['#/questions/ipsec-tunnel-capture', '#/computer-networks/security/cryptography', '#/computer-networks/security/ipsec-vpn#ipsec-overview'])
   assert.match(tun.text, /未编写/)
   // 每个提问恰好一个状态控件：状态按钮（与知识点相同的 lod-kp-chip），没有另外的标签或按钮
   const controls = await page.$$eval('.lod-qt-item', (els) => els.map((e) => [e.querySelectorAll('button').length, e.querySelectorAll('.lod-qt-meta .lod-kp-chip').length]))
@@ -335,7 +336,7 @@ test('提问追踪：学习概况页列出待解决的提问与继续学习的�
   const titles = await page.$$eval('.lod-psec h2', (hs) => hs.map((h) => h.textContent))
   assert.ok(titles.includes('待解决的提问'), titles.join('、'))
   const go = await page.$$eval('.lod-qt-go', (as) => as.map((a) => a.getAttribute('href')))
-  assert.ok(go.includes('#/computer-networks/security/cryptography'), '先从前置知识开始')
+  assert.ok(go.includes('#/questions/ipsec-tunnel-capture'), '有问题页的提问先读综合解答，其末尾列出各部分的学习路径')
   assert.equal(await page.$$eval('.lod-qt-item button', (b) => b.length), 0, '概况页只列出状态，不在此处更改')
   await page.close()
   for (const opts of [{ width: 375, height: 760 }, { width: 320, height: 640, dark: true }]) {

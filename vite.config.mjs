@@ -57,9 +57,11 @@ function lodContent() {
       cache?.prune()
     },
     configureServer(server) {
-      server.watcher.add(coursesDir)
+      const questionsDir = path.join(data.dir, 'questions')
+      server.watcher.add([coursesDir, questionsDir])
       const reload = (file) => {
-        if (!path.resolve(file).startsWith(coursesDir) || !file.endsWith('.md')) return
+        const f = path.resolve(file)
+        if (!(f.startsWith(coursesDir) || f.startsWith(questionsDir)) || !file.endsWith('.md')) return
         built = null
         const mod = server.moduleGraph.getModuleById(RESOLVED)
         if (mod) server.moduleGraph.invalidateModule(mod)
@@ -91,7 +93,7 @@ function allText() {
   // 修订记录中旧版本的文字（修改前的原文、已删除的内容）也会显示，一并计入
   const old = (p) => (p.rev ? p.rev.versions.flatMap((v) => [...v.modified.map((x) => x.old), ...v.deleted.flatMap((x) => x.old)]) : [])
   const text = (h) => h.replace(/<[^>]+>/g, '')
-  return JSON.stringify(courses) + Object.values(pages).map((p) => text(p.html) + old(p).map(text).join('')).join('') + ui + ascii + '“”‘’—…·'
+  return JSON.stringify(courses) + JSON.stringify(content().questions) + Object.values(pages).map((p) => text(p.html) + old(p).map(text).join('')).join('') + ui + ascii + '“”‘’—…·'
 }
 
 /** 每套字体生成 fonts/<key>.js，只含网页用到的字；网页选用某套字体时才加载对应文件。 */

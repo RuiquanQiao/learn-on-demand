@@ -34,6 +34,15 @@
 - 每个二级小标题在 Markdown 行末写固定 ID（`## 标题 {#vpn-goals}`），学习记录键为「课程:ID」。改小标题文字、移动到别的节都不影响状态；ID 永不修改。`lod check` 要求已编写节的每个二级小标题都有 ID 且课内不重复。旧版按标题锚点记录的状态在浏览器中读取时自动迁移。
 - 记录目前保存在浏览器 localStorage（`app/progress-store.js`），可在学习概况页导出与导入；统计逻辑在 `lib/progress.mjs`。日后加入多设备同步时只替换 `app/progress-store.js` 的读写。
 
+## 问题页（综合解答）
+
+- 一个提问涉及几门课程或几节、而综合解答不属于任何一门课程时，agent 在数据目录的 `questions/<ID>.md`（与 `courses/` 并列）写问题页（`lib/questions.mjs`，知识管理中的结构笔记）：frontmatter 有 `q`（与各节提问记录逐字相同，据此对应）、`date`、`title`；正文直接回答，二级小标题是知识点（记录键 `questions:<ID>`，各问题页之间不重复）。课程名不得为 `questions`、`progress`、`footprint`。
+- 构建：问题页与节一样渲染（不编节号、没有修订记录），正文按需加载（键 `course:questions`，文件 `content/questions-<摘要>.js`），可被搜索；网页路由 `#/questions/<ID>`（`app/QuestionPage.jsx`），末尾的「学习路径」由 `questionTracks` 按提问记录列出。提问追踪中问题页排在最前（role `summary`，「综合解答」），它的知识点同样计入是否解决。节末提问记录对有问题页的提问给出入口。
+
+## 小标题层级
+
+- 二到六级小标题都可用。二级（知识点）编号 8.7.1，三级 8.7.1.1，四级及以下不编号（网页 `lib/render.mjs` 与导出的 Markdown `lib/export.mjs` 一致）；所有层级都有锚点，可被链接与搜索。本节目录始终列出二级、三级，四级及以下只在正在读的知识点之下展开（`visibleHeadings`）。
+
 ## 站内链接
 
 - 链接只写在正文中，不另存索引；`lod links <课程/章/节>[#ID]`（`lib/links.mjs`）从正文读出哪些节链接到它，供修订前查看。`lod check` 与构建都检查站内链接的目标页面与小标题锚点是否存在（锚点不存在时点开停在节首）。

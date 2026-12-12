@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { href } from './route.js'
 import { KpDot } from './Progress.jsx'
+import { visibleHeadings } from '../lib/outline.mjs'
 
 /** 滚动时找出当前正在阅读的小标题。 */
 function useActiveHeading(outline) {
@@ -34,7 +35,7 @@ function useActiveHeading(outline) {
 function OutlineList({ route, outline, active, onPick }) {
   return (
     <ol className="lod-outline-list">
-      {outline.map((h) => (
+      {visibleHeadings(outline, active).map((h) => (
         <li key={h.id} className={`lod-outline-l${h.level}`}>
           <a
             className={`lod-outline-link${h.id === active ? ' is-active' : ''}`}

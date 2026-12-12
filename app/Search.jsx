@@ -8,6 +8,13 @@ import { useSearchData, requestSearch } from './content.js'
 const NONE = []
 const keyOf = (r) => r.page.r + '#' + r.sec.a
 
+/** 正文无法加载时的提示：问题页不属于课程，单独说明 */
+function failedText(keys) {
+  const courses = keys.filter((k) => k !== 'questions').length
+  const parts = [courses > 0 && `${courses} 门课程`, keys.includes('questions') && '问题页'].filter(Boolean).join('与')
+  return `${parts}的正文无法加载，这些内容暂只搜索标题与小标题。`
+}
+
 export default function Search({ onClose }) {
   // 打开搜索时同时加载标题索引与各课程的正文（见 app/content.js）：标题索引先到，先按标题与小标题给出结果，
   // 各课程的正文到达后陆续并入；全部到齐后与完整索引的搜索结果相同
@@ -78,13 +85,13 @@ export default function Search({ onClose }) {
           <div className="lod-search-status" role="status">
             <span className="lod-search-progress" style={{ width: `${(100 * sd.loaded) / sd.total}%` }} aria-hidden="true" />
             <span>
-              正在加载正文（{sd.loaded} / {sd.total} 门课程），已显示标题与小标题中的结果，正文中的结果将陆续补充。
+              正在加载正文（已加载 {sd.loaded} / {sd.total}），已显示标题与小标题中的结果，正文中的结果将陆续补充。
             </span>
           </div>
         )}
         {sd.titles === 'ready' && pending === 0 && sd.failed > 0 && (
           <div className="lod-search-status is-failed" role="status">
-            <span>{sd.failed} 门课程的正文无法加载，这些课程暂只搜索标题与小标题。</span>
+            <span>{failedText(sd.failedOf)}</span>
             <button type="button" className="lod-btn" onClick={requestSearch}>
               重试
             </button>

@@ -7,6 +7,10 @@ import { RevisionNotice, RevisionMarks } from './Revisions.jsx'
 import { useProgress, setPointStatus } from './progress-store.js'
 import { statusOf, dayKey } from '../lib/progress.mjs'
 import { askedQuestions } from '../lib/footprint.mjs'
+import content from 'virtual:lod-content'
+
+// 原问题 → 问题页：节末的提问记录中，有综合解答的提问给出入口
+const QPAGE = new Map((content.questions || []).map((q) => [q.q, q]))
 
 function TocRow({ to, num, text, right, muted, strong, done }) {
   return (
@@ -240,6 +244,11 @@ export function SectionPage({ course, chapter, section, html }) {
                   <li key={q.q}>
                     <span className="lod-qmeta">{q.times.map((x) => x.date + (x.action ? `　${x.action}` : '')).join('；')}</span>
                     <span className="lod-qtext">{q.q}</span>
+                    {QPAGE.has(q.q) && (
+                      <a className="lod-qpage-link" href={href(QPAGE.get(q.q).route)}>
+                        综合解答：{QPAGE.get(q.q).title}
+                      </a>
+                    )}
                   </li>
                 ))}
               </ol>

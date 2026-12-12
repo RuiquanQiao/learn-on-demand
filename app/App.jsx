@@ -10,6 +10,7 @@ import { useSettings, useDark, loadFont } from './settings.js'
 import { ProgressPage, Toaster } from './Progress.jsx'
 import { FootprintPage } from './Footprint.jsx'
 import { RevisionButton, RevisionPanel } from './Revisions.jsx'
+import { QuestionPage, QuestionLoading } from './QuestionPage.jsx'
 import { ShareButton } from './ShareMenu.jsx'
 import { TipLayer } from './Popover.jsx'
 import ImageViewer from './ImageViewer.jsx'
@@ -28,7 +29,7 @@ function scrollToAnchor(anchor) {
 
 export default function App() {
   const route = useRoute()
-  const page = resolve(content.courses, route.parts)
+  const page = resolve(content.courses, route.parts, content.questions)
   const [settings, update] = useSettings()
   const dark = useDark(settings.theme)
   const toggleDark = () => update({ theme: dark ? 'light' : 'dark' })
@@ -36,9 +37,11 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   // 本课程各节的正文等在第一次进入这门课程时加载（见 app/content.js）
-  const lazy = useLazy(page.course && page.kind !== 'missing' ? `course:${page.course.slug}` : null)
-  const pageData = page.kind === 'section' && lazy.state === 'ready' ? lazy.data[route.path] : null
-  const ready = page.kind !== 'section' || !!pageData
+  // 问题页的正文同样按需加载（键为 course:questions）
+  const lazy = useLazy(page.kind === 'question' ? 'course:questions' : page.course && page.kind !== 'missing' ? `course:${page.course.slug}` : null)
+  const hasDoc = page.kind === 'section' || page.kind === 'question'
+  const pageData = hasDoc && lazy.state === 'ready' ? lazy.data[route.path] : null
+  const ready = !hasDoc || !!pageData
 
   // 应用阅读设置：课程主题（跟随课程时）或用户选定的配色与字体
   const course = page.course && page.kind !== 'missing' ? page.course : null
@@ -71,6 +74,7 @@ export default function App() {
       course: page.course?.title,
       chapter: page.chapter && `第 ${page.chapter.number} 章 ${page.chapter.title}`,
       section: page.section && `${page.section.number} ${page.section.title}`,
+      question: page.question?.title,
       missing: '未找到此页面',
     }
     document.title = `${titles[page.kind]} | 按需学习`
@@ -108,7 +112,7 @@ export default function App() {
     pageTools = <ShareButton course={page.course} route={page.course.slug} title={page.course.title} section={false} />
 
   return (
-    <div className={`lod-app${inCourse ? ' has-sidebar' : ''}${pageData?.outline.length ? ' has-outline' : ''}`}>
+    <div className={`lod-app${inCourse ? ' has-sidebar' : ''}${page.kind === 'question' ? ' is-qpage' : ''}${pageData?.outline.length ? ' has-outline' : ''}`}>
       <header className="lod-top">
         <a className="lod-brand" href="#/">按需学习</a>
         {pageTools && <div className="lod-top-tools">{pageTools}</div>}
@@ -151,12 +155,14 @@ export default function App() {
 
       {inCourse && <CourseBand course={page.course} />}
 
-      {inCourse && (
+      {(inCourse || page.kind === 'question') && (
         <div className="lod-subbar">
-          <button type="button" className="lod-drawer-btn" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen}>
-            <IconMenu />
-            目录
-          </button>
+          {inCourse && (
+            <button type="button" className="lod-drawer-btn" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen}>
+              <IconMenu />
+              目录
+            </button>
+          )}
           {/* 正文左侧放不下状态按钮时，当前知识点的状态按钮放在这里 */}
           <div className="lod-subbar-kp" id="lod-subbar-kp" />
           {pageData?.outline.length > 0 && <OutlineDropdown route={route} outline={pageData.outline} />}
@@ -175,6 +181,8 @@ export default function App() {
           {page.kind === 'course' && <CourseHome course={page.course} />}
           {page.kind === 'chapter' && <ChapterHome course={page.course} chapter={page.chapter} />}
           {page.kind === 'section' && (pageData ? <SectionPage {...page} html={pageData.html} /> : <SectionLoading {...page} failed={lazy.state === 'failed'} retry={lazy.retry} />)}
+          {page.kind === 'question' &&
+            (pageData ? <QuestionPage question={page.question} html={pageData.html} /> : <QuestionLoading question={page.question} failed={lazy.state === 'failed'} retry={lazy.retry} />)}
           {page.kind === 'progress' && <ProgressPage />}
           {page.kind === 'footprint' && <FootprintPage />}
           {page.kind === 'missing' && <Missing course={page.course} />}
