@@ -102,7 +102,7 @@
 
 做完并测试通过后自行 commit 并 push 到 `origin/main`。提交前确认没有学习数据、个人信息与密钥。
 
-推送本工具后，接着更新读者数据仓库中的工具版本（数据目录见全局配置 `~/.config/learn-on-demand/config.json` 的 `data`），否则读者的本地网页与线上网页仍按 `package-lock.json` 中记录的旧版本构建，任何 lod 命令都不会自动拉取新版本：
+推送本工具后（只改了说明文档、不影响网页、skill 与 lod 命令时除外），接着更新读者数据仓库中的工具版本（数据目录见全局配置 `~/.config/learn-on-demand/config.json` 的 `data`），否则读者的本地网页与线上网页仍按 `package-lock.json` 中记录的旧版本构建，任何 lod 命令都不会自动拉取新版本：
 
 1. 在数据仓库中新建一个工作树（放在 `.claude/worktrees/` 下），不在主工作树中改动，以免与正在写作的会话冲突。
 2. 在工作树中 `npm ci`，再 `npm install learn-on-demand`，使 `package-lock.json` 记录刚推送的提交；`.claude/skills/` 的副本有变化时一并提交。
