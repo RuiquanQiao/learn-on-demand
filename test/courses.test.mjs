@@ -223,3 +223,20 @@ test('formatRef：英文课程用英文标点，书名加直引号', () => {
   const course = { lang: 'en', sources: { doc: { title: 'Claude Code documentation', authors: 'Anthropic', edition: 'accessed December 2026' } } }
   assert.equal(formatRef(course, { source: 'doc', loc: 'Docs: Hooks', note: 'not verified' }), 'Anthropic, "Claude Code documentation", accessed December 2026, Docs: Hooks (not verified)')
 })
+
+test('课程排序与系统语言无关：最后更新日期相同时按中文排序规则比较标题（本地与 CI 的网页一致）', () => {
+  const dir = tmpDir()
+  for (const [slug, title] of [
+    ['analog', 'Analog Electronics'],
+    ['history', '中国历史'],
+    ['zebra', 'Zebra'],
+  ]) {
+    fs.mkdirSync(path.join(dir, slug))
+    fs.writeFileSync(path.join(dir, slug, 'index.md'), `---\ntitle: ${title}\ncreated: 2026-12-01\n---\n`)
+  }
+  // 系统语言为英文时（CI）旧代码排成 Analog、Zebra、中国历史；中文规则下汉字在前
+  assert.deepEqual(
+    loadCourses(dir).map((c) => c.slug),
+    ['history', 'analog', 'zebra'],
+  )
+})
