@@ -101,3 +101,10 @@
 ## 提交
 
 做完并测试通过后自行 commit 并 push 到 `origin/main`。提交前确认没有学习数据、个人信息与密钥。
+
+推送本工具后，接着更新读者数据仓库中的工具版本（数据目录见全局配置 `~/.config/learn-on-demand/config.json` 的 `data`），否则读者的本地网页与线上网页仍按 `package-lock.json` 中记录的旧版本构建，任何 lod 命令都不会自动拉取新版本：
+
+1. 在数据仓库中新建一个工作树（放在 `.claude/worktrees/` 下），不在主工作树中改动，以免与正在写作的会话冲突。
+2. 在工作树中 `npm ci`，再 `npm install learn-on-demand`，使 `package-lock.json` 记录刚推送的提交；`.claude/skills/` 的副本有变化时一并提交。
+3. 按数据仓库的顺序「提交 → `pull --rebase` → `lod build` → 推送」，提交说明写「更新 learn-on-demand 至 <提交号>（改动要点）」。
+4. 确认主工作树的 `local-site/` 已由 `lod sync` 重新构建（`.cache/lod-built.json` 的 commit 为刚推送的提交）、数据仓库的 CI 成功，然后删除工作树。
