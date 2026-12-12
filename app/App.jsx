@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import content, { useLazy, request } from './content.js'
+import content, { useLazy, requestSearch } from './content.js'
 import { useRoute, resolve, href } from './route.js'
 import { Gallery, CourseHome, ChapterHome, SectionPage, SectionLoading, Missing, CourseBand } from './Pages.jsx'
 import Sidebar from './Sidebar.jsx'
@@ -113,7 +113,7 @@ export default function App() {
         <a className="lod-brand" href="#/">按需学习</a>
         {pageTools && <div className="lod-top-tools">{pageTools}</div>}
         <nav className="lod-top-nav" aria-label="站点">
-          <button type="button" className="lod-search-btn" onClick={() => setSearchOpen(true)} onPointerEnter={() => request('search')} onFocus={() => request('search')} aria-label="搜索">
+          <button type="button" className="lod-search-btn" onClick={() => setSearchOpen(true)} onPointerEnter={requestSearch} onFocus={requestSearch} aria-label="搜索">
             <IconSearch />
             <span className="lod-search-btn-text">搜索</span>
             <kbd>Ctrl K</kbd>

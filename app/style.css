@@ -823,6 +823,13 @@ mjx-assistive-mml[display='block'] { width: 100% !important; }
 .lod-search-input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 17px; padding: 6px 0; }
 .lod-search-close { font-size: 14px; color: var(--ink-2); padding: 4px 8px; border: 0.8px solid var(--rule-soft); border-radius: 3px; }
 .lod-search-list { overflow-y: auto; padding: 6px 0; }
+/* 正文陆续加载时的状态行：顶边一条细进度线，文字与底部按键说明同一层级 */
+.lod-search-status { position: relative; flex: none; display: flex; align-items: center; gap: 10px; padding: 7px 16px; border-bottom: 0.8px solid var(--rule-soft); font-size: 12.5px; line-height: 1.5; color: var(--ink-3); overflow-wrap: anywhere; }
+.lod-search-status > span:not(.lod-search-progress) { flex: 1; min-width: 0; }
+.lod-search-progress { position: absolute; left: 0; top: -0.8px; height: 2px; background: var(--accent); transition: width 0.2s ease-out; }
+.lod-search-status.is-failed { color: var(--ink-2); }
+.lod-search-status .lod-btn { flex: none; }
+@media (prefers-reduced-motion: reduce) { .lod-search-progress { transition: none; } }
 .lod-search-empty { margin: 0; padding: 20px 16px; color: var(--ink-2); text-align: center; font-size: 15px; }
 .lod-search-item {
   display: flex;

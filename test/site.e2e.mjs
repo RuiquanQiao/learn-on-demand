@@ -505,7 +505,8 @@ test('按需加载：index.html 不含各节正文；打开某节只加载本课
   await until(page, () => !document.querySelector('.lod-search .lod-search-empty')?.textContent.includes('正在加载'))
   await page.type('.lod-search-input', 'IPsec')
   await until(page, () => document.querySelectorAll('.lod-search-item').length > 0)
-  assert.deepEqual((await loaded(page)).sort(), ['content/course-computer-networks', 'content/search'])
+  // 搜索加载标题索引与各课程的正文，不加载其他课程的节内容
+  assert.deepEqual((await loaded(page)).sort(), ['content/course-computer-networks', 'content/search', 'content/search-computer-networks'])
   assert.deepEqual(errors, [])
   await page.close()
 })
@@ -544,6 +545,128 @@ test('按需加载失败：节标题照常显示，正文处提示无法加载�
   await page.click('.lod-search-btn')
   await until(page, () => document.querySelector('.lod-search .lod-load-failed'))
   assert.match(await page.$eval('.lod-search .lod-load-failed', (e) => e.textContent), /无法加载搜索索引.*重试/)
+  await page.close()
+  fs.rmSync(copy, { recursive: true, force: true })
+})
+
+// ---------- 搜索：标题索引先到，各课程的正文陆续并入（lib/split.mjs、app/Search.jsx） ----------
+
+/** 打开页面，并扣住各课程的搜索正文文件，调用 window.__release() 时才真正加载 */
+async function openHeld(hash, opts) {
+  const page = await browser.newPage()
+  await page.evaluateOnNewDocument(() => {
+    const held = []
+    const append = Node.prototype.appendChild
+    Node.prototype.appendChild = function (n) {
+      if (n.tagName === 'SCRIPT' && /content\/search-.+-[0-9a-f]{10}\.js$/.test(n.getAttribute('src') || '')) {
+        held.push(n)
+        return n
+      }
+      return append.call(this, n)
+    }
+    window.__release = () => held.splice(0).forEach((n) => append.call(document.head, n))
+  })
+  await page.setViewport({ width: opts?.width ?? 1440, height: opts?.height ?? 900 })
+  await page.goto(base + hash, { waitUntil: 'load' })
+  await page.waitForSelector('.lod-search-btn')
+  return page
+}
+
+test('搜索：正文加载期间先给出标题与小标题中的结果并显示进度；正文到达后补上正文结果，所选结果不变', async () => {
+  const page = await openHeld('#/')
+  await page.click('.lod-search-btn')
+  await until(page, () => document.querySelector('.lod-search-status'))
+  assert.match(await page.$eval('.lod-search-status', (e) => e.textContent), /正在加载正文（0 \/ 1 门课程）/)
+
+  // 只出现在正文中的词：正文未到时提示仍在搜索，而不是「无相关结果」
+  await page.type('.lod-search-input', '开销占比')
+  assert.match(await page.$eval('.lod-search-list', (e) => e.textContent), /标题与小标题中暂无结果，正在搜索正文/)
+  assert.doesNotMatch(await page.$eval('.lod-search-list', (e) => e.textContent), /无相关结果/)
+
+  // 标题与小标题中也有的词：先给出结果；选中第二条后正文到达，所选的仍是同一条
+  await page.$eval('.lod-search-input', (i) => i.select())
+  await page.type('.lod-search-input', '分组') // 示例数据中：小标题命中 2 条，正文中另有 3 条
+  await until(page, () => document.querySelectorAll('.lod-search-item').length >= 2)
+  const before = await page.$$eval('.lod-search-item', (as) => as.map((a) => a.getAttribute('href')))
+  await page.keyboard.press('ArrowDown')
+  const chosen = await page.$eval('.lod-search-item.is-selected', (a) => a.getAttribute('href'))
+  assert.equal(chosen, before[1])
+  await page.evaluate(() => window.__release())
+  await until(page, () => !document.querySelector('.lod-search-status'))
+  const after = await page.$$eval('.lod-search-item', (as) => as.map((a) => a.getAttribute('href')))
+  assert.ok(after.length > before.length, `正文中的结果应补上：${before.length} → ${after.length}`)
+  assert.equal(await page.$eval('.lod-search-item.is-selected', (a) => a.getAttribute('href')), chosen)
+
+  await page.$eval('.lod-search-input', (i) => i.select())
+  await page.type('.lod-search-input', '开销占比')
+  await until(page, () => document.querySelector('.lod-search-item'))
+  assert.match(await page.$eval('.lod-search-item', (a) => a.getAttribute('href')), /ipsec-vpn/)
+  await page.close()
+})
+
+test('搜索：正文加载中的状态行在窄屏、结果超长、列表滚动到中间时都不溢出、不被滚走', async () => {
+  for (const width of [375, 1440]) {
+    const page = await openHeld('#/', { width, height: 700 })
+    await page.click('.lod-search-btn')
+    await until(page, () => document.querySelector('.lod-search-status'))
+    // 结果超长：一个几乎处处命中的词，再把结果列表滚动到中间
+    await page.type('.lod-search-input', 'i')
+    await until(page, () => document.querySelectorAll('.lod-search-item').length > 3)
+    const r = await page.evaluate(() => {
+      const list = document.querySelector('.lod-search-list')
+      list.scrollTop = (list.scrollHeight - list.clientHeight) / 2
+      const st = document.querySelector('.lod-search-status').getBoundingClientRect()
+      const panel = document.querySelector('.lod-search-panel').getBoundingClientRect()
+      const l = list.getBoundingClientRect()
+      const bar = document.querySelector('.lod-search-progress').getBoundingClientRect()
+      return {
+        scrollable: list.scrollHeight > list.clientHeight,
+        statusInPanel: st.left >= panel.left - 0.5 && st.right <= panel.right + 0.5 && st.top >= panel.top && st.height > 0,
+        statusAboveList: st.bottom <= l.top + 0.5,
+        bar: bar.width,
+        hscroll: document.documentElement.scrollWidth > innerWidth || list.scrollWidth > list.clientWidth,
+      }
+    })
+    assert.equal(r.statusInPanel, true, `宽 ${width}：状态行超出面板`)
+    assert.equal(r.statusAboveList, true, `宽 ${width}：状态行被结果列表盖住或滚走`)
+    assert.equal(r.bar, 0, '尚无正文到达时进度线长度为 0')
+    assert.equal(r.hscroll, false, `宽 ${width}：出现横向滚动`)
+    await page.close()
+  }
+})
+
+test('搜索：某门课程的正文无法加载时，仍按标题搜索并提示，「重试」后补上；窄屏不溢出', async () => {
+  const copy = path.resolve('.cache', 'test-tmp', 'site-search-text')
+  fs.rmSync(copy, { recursive: true, force: true })
+  fs.cpSync(site, copy, { recursive: true })
+  const dir = path.join(copy, 'content')
+  const textFile = fs.readdirSync(dir).find((f) => /^search-.+-[0-9a-f]{10}\.js$/.test(f))
+  const saved = fs.readFileSync(path.join(dir, textFile))
+  fs.rmSync(path.join(dir, textFile))
+  const page = await browser.newPage()
+  await page.setViewport({ width: 375, height: 812 })
+  await page.goto(pathToFileURL(path.join(copy, 'index.html')).href + '#/', { waitUntil: 'load' })
+  await page.waitForSelector('.lod-search-btn')
+  await page.click('.lod-search-btn')
+  await until(page, () => document.querySelector('.lod-search-status.is-failed'))
+  const r = await page.evaluate(() => {
+    const st = document.querySelector('.lod-search-status.is-failed')
+    const b = st.querySelector('button.lod-btn').getBoundingClientRect()
+    const p = document.querySelector('.lod-search-panel').getBoundingClientRect()
+    return { text: st.textContent, inside: b.right <= p.right + 0.5 && b.left >= p.left, hscroll: document.documentElement.scrollWidth > innerWidth }
+  })
+  assert.match(r.text, /1 门课程的正文无法加载，这些课程暂只搜索标题与小标题。.*重试/)
+  assert.equal(r.inside, true, '「重试」按钮超出面板')
+  assert.equal(r.hscroll, false)
+  await page.type('.lod-search-input', '安全关联')
+  await until(page, () => document.querySelector('.lod-search-item'))
+  await page.$eval('.lod-search-input', (i) => i.select())
+  await page.type('.lod-search-input', '开销占比')
+  assert.match(await page.$eval('.lod-search-list', (e) => e.textContent), /无相关结果/)
+
+  fs.writeFileSync(path.join(dir, textFile), saved)
+  await page.click('.lod-search-status button')
+  await until(page, () => !document.querySelector('.lod-search-status') && document.querySelector('.lod-search-item'))
   await page.close()
   fs.rmSync(copy, { recursive: true, force: true })
 })

@@ -2,26 +2,33 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { search, snippet } from '../lib/search-index.mjs'
 import { href } from './route.js'
 import { IconSearch } from './icons.jsx'
-import { useLazy } from './content.js'
+import { mergeSearch } from '../lib/split.mjs'
+import { useSearchData, requestSearch } from './content.js'
 
 const NONE = []
+const keyOf = (r) => r.page.r + '#' + r.sec.a
 
 export default function Search({ onClose }) {
-  // 搜索索引在第一次打开搜索时加载（见 app/content.js）
-  const lazy = useLazy('search')
-  const index = lazy.data || NONE
+  // 打开搜索时同时加载标题索引与各课程的正文（见 app/content.js）：标题索引先到，先按标题与小标题给出结果，
+  // 各课程的正文到达后陆续并入；全部到齐后与完整索引的搜索结果相同
+  const sd = useSearchData()
+  const index = useMemo(() => (sd.titleData ? mergeSearch(sd.titleData, (c) => sd.text[c]) : NONE), [sd.version]) // eslint-disable-line react-hooks/exhaustive-deps
   const [q, setQ] = useState('')
-  const [sel, setSel] = useState(0)
+  // 记住所选结果本身而不是序号：正文陆续到达、结果增加时，所选的仍是同一条
+  const [selKey, setSelKey] = useState(null)
   const input = useRef(null)
   const list = useRef(null)
   const results = useMemo(() => search(index, q), [index, q])
+  const sel = Math.max(0, selKey == null ? 0 : results.findIndex((r) => keyOf(r) === selKey))
+  const setSel = (i) => setSelKey(results[i] ? keyOf(results[i]) : null)
+  const pending = sd.total - sd.loaded - sd.failed
 
   useEffect(() => {
     input.current?.focus()
     document.documentElement.classList.add('lod-noscroll')
     return () => document.documentElement.classList.remove('lod-noscroll')
   }, [])
-  useEffect(() => setSel(0), [q])
+  useEffect(() => setSelKey(null), [q])
   useEffect(() => {
     list.current?.querySelector('.is-selected')?.scrollIntoView({ block: 'nearest' })
   }, [sel])
@@ -67,21 +74,39 @@ export default function Search({ onClose }) {
             关闭
           </button>
         </div>
+        {sd.titles === 'ready' && pending > 0 && (
+          <div className="lod-search-status" role="status">
+            <span className="lod-search-progress" style={{ width: `${(100 * sd.loaded) / sd.total}%` }} aria-hidden="true" />
+            <span>
+              正在加载正文（{sd.loaded} / {sd.total} 门课程），已显示标题与小标题中的结果，正文中的结果将陆续补充。
+            </span>
+          </div>
+        )}
+        {sd.titles === 'ready' && pending === 0 && sd.failed > 0 && (
+          <div className="lod-search-status is-failed" role="status">
+            <span>{sd.failed} 门课程的正文无法加载，这些课程暂只搜索标题与小标题。</span>
+            <button type="button" className="lod-btn" onClick={requestSearch}>
+              重试
+            </button>
+          </div>
+        )}
         <div className="lod-search-list" role="listbox" ref={list}>
-          {lazy.state === 'loading' && <p className="lod-search-empty">正在加载搜索索引……</p>}
-          {lazy.state === 'failed' && (
+          {sd.titles === 'loading' && <p className="lod-search-empty">正在加载搜索索引……</p>}
+          {sd.titles === 'failed' && (
             <div className="lod-search-empty lod-load-failed">
               <p>无法加载搜索索引。</p>
-              <button type="button" className="lod-btn" onClick={lazy.retry}>
+              <button type="button" className="lod-btn" onClick={requestSearch}>
                 重试
               </button>
             </div>
           )}
-          {lazy.state === 'ready' && !q.trim() && <p className="lod-search-empty">输入关键词，搜索全部课程的标题与正文。</p>}
-          {lazy.state === 'ready' && q.trim() && !results.length && <p className="lod-search-empty">无相关结果。</p>}
+          {sd.titles === 'ready' && !q.trim() && <p className="lod-search-empty">输入关键词，搜索全部课程的标题与正文。</p>}
+          {sd.titles === 'ready' && q.trim() && !results.length && (
+            <p className="lod-search-empty">{pending > 0 ? '标题与小标题中暂无结果，正在搜索正文……' : '无相关结果。'}</p>
+          )}
           {results.map((r, i) => (
             <a
-              key={r.page.r + '#' + r.sec.a}
+              key={keyOf(r)}
               className={`lod-search-item${i === sel ? ' is-selected' : ''}`}
               href={href(r.page.r, r.sec.a)}
               role="option"
