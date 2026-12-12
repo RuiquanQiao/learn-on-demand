@@ -479,6 +479,8 @@ function Day({ e }) {
       )}
     </Row>
   )
+  // 批量新开的课程合为一行，不逐门列出
+  const bulkGoals = e.goals.filter((g) => g.kind === 'bulk')
   const learnedN = e.learned.length
   const learned = (learnedN > 0 || e.known.length > 0 || e.resolved.length > 0) && (
     <Row
@@ -533,13 +535,29 @@ function Day({ e }) {
       </h3>
       {e.goals.length > 0 && (
         <ul className="lod-fp-goals">
-          {e.goals.map((g, k) => (
-            <li key={k}>
-              <span className={`lod-fp-sub${g.kind === 'bulk' ? ' is-bulk' : ''}`}>{g.kind === 'bulk' ? '批量编写' : '学习目标'}</span>
-              <span>{g.text}</span>
-              <CourseName course={g.course} />
+          {e.goals
+            .filter((g) => g.kind !== 'bulk')
+            .map((g, k) => (
+              <li key={k}>
+                <span className="lod-fp-sub">学习目标</span>
+                <span>{g.text}</span>
+                <CourseName course={g.course} />
+              </li>
+            ))}
+          {bulkGoals.length > 0 && (
+            <li className="lod-fp-bulk">
+              <span className="lod-fp-sub">批量编写</span>
+              <span>
+                批量新开 {bulkGoals.length} 门课程：
+                {bulkGoals.map((g, k) => (
+                  <span key={g.course.slug}>
+                    {k > 0 && '、'}
+                    <CourseName course={g.course} />
+                  </span>
+                ))}
+              </span>
             </li>
-          ))}
+          )}
         </ul>
       )}
       <div className="lod-fp-rows">

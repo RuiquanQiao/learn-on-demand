@@ -5,6 +5,10 @@ created: '2026-12-06'
 basis: kurose-ross-8e
 color: '#2f6b55'
 font: hei
+goals:
+  - date: 2026-12-01
+    text: "为用满额度批量新开课程"
+    kind: bulk
 sources:
   kurose-ross-8e:
     title: 'Computer Networking: A Top-Down Approach'

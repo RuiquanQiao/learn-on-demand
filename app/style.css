@@ -1472,7 +1472,7 @@ mjx-assistive-mml[display='block'] { width: 100% !important; }
 .lod-fp-qs li { display: grid; gap: 1px; }
 .lod-fp-qtext { color: var(--ink); overflow-wrap: anywhere; }
 .lod-fp-qwhere { font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
-.lod-fp-sub.is-bulk { color: var(--ink-2); font-style: normal; }
+
 
 /* 提问追踪：每个提问一条，左侧短条的亮度与全站三级亮度一致（未开始最暗、学习中较亮、已解决最亮） */
 .lod-qt { margin: 0 0 28px; }

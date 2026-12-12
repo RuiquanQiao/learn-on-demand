@@ -309,3 +309,14 @@ test('提问追踪：学习概况页列出待解决的提问与继续学习的�
   }
   assert.deepEqual(errors, [])
 })
+
+test('学习日志：批量新开的课程合为一行「批量编写」，不列为学习目标', async () => {
+  const { page, errors } = await open('#/footprint')
+  const goals = await page.$$eval('.lod-fp-entry', (es) => {
+    const e = es.find((x) => x.querySelector('.lod-fp-dayhead').textContent.startsWith('12 月 1 日'))
+    return [...e.querySelectorAll('.lod-fp-goals li')].map((li) => li.innerText.replace(/\s+/g, ' '))
+  })
+  assert.deepEqual(goals, ['批量编写 批量新开 1 门课程：计算机网络'])
+  assert.deepEqual(errors, [])
+  await page.close()
+})
