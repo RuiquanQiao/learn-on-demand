@@ -250,36 +250,82 @@ const item = (page, prefix) =>
     prefix,
   )
 
-test('提问追踪：每个提问列出引出的各节（先前置知识，后解答）与学习进度；可标为已解决、撤销', async () => {
+/** 打开原话以 prefix 开头的提问的状态菜单，选择 label */
+async function chooseStatus(page, prefix, label) {
+  await page.evaluate((p) => [...document.querySelectorAll('.lod-qt-item')].find((e) => e.querySelector('.lod-qt-q').textContent.startsWith(p)).querySelector('.lod-qt-status button').click(), prefix)
+  await until(page, () => document.querySelector('.lod-qt-status .lod-menu'))
+  const items = await page.$$eval('.lod-qt-status .lod-menu [role^="menuitem"]', (els) => els.map((e) => e.textContent.trim()))
+  await page.evaluate((l) => [...document.querySelectorAll('.lod-qt-status .lod-menu [role^="menuitem"]')].find((e) => e.textContent.trim() === l).click(), label)
+  await until(page, () => !document.querySelector('.lod-qt-status .lod-menu'))
+  return items
+}
+
+test('提问追踪：每个提问列出引出的各节（先前置知识，后解答）与学习进度；状态只有一个按钮，外观与知识点的状态按钮一致', async () => {
   const { page, errors } = await open('#/footprint')
   await page.waitForSelector('.lod-qt-item')
   // 提问追踪在版图之前
   assert.ok(await page.evaluate(() => document.querySelector('.lod-qt').compareDocumentPosition(document.querySelector('.lod-fp-map')) & Node.DOCUMENT_POSITION_FOLLOWING))
   const vpn = await item(page, 'VPN 是什么')
   assert.match(vpn.cls, /is-learning/)
-  assert.match(vpn.text, /学习中/)
   assert.match(vpn.text, /已学会 1\/5 个知识点/)
   assert.deepEqual(vpn.roles, ['解答'])
   assert.deepEqual(vpn.links, ['#/computer-networks/security/ipsec-vpn'])
   const tun = await item(page, '隧道模式')
-  assert.match(tun.cls, /is-open|is-learning/)
   assert.deepEqual(tun.roles, ['前置知识', '解答'])
   assert.deepEqual(tun.links, ['#/computer-networks/security/cryptography', '#/computer-networks/security/ipsec-vpn'])
   assert.match(tun.text, /未编写/)
+  // 每个提问恰好一个状态控件：状态按钮（与知识点相同的 lod-kp-chip），没有另外的标签或按钮
+  const controls = await page.$$eval('.lod-qt-item', (els) => els.map((e) => [e.querySelectorAll('button').length, e.querySelectorAll('.lod-qt-meta .lod-kp-chip').length]))
+  assert.deepEqual(controls, controls.map(() => [1, 1]))
+  assert.equal(await page.$eval('.lod-qt-item .lod-kp-chip', (b) => b.textContent.trim()), '学习中')
 
   // 标为已解决：移入「已解决的提问」，学习日志当天记一笔
-  await page.evaluate(() => [...document.querySelectorAll('.lod-qt-item')].find((e) => e.textContent.includes('VPN 是什么')).querySelector('.lod-qt-btn').click())
-  await until(page, () => ![...document.querySelectorAll('.lod-qt-item')].some((e) => e.textContent.includes('VPN 是什么')))
-  assert.match(await page.$eval('.lod-qt-sum', (e) => e.textContent), /未解决 1 个，已解决 1 个/)
-  await page.click('.lod-qt-toggle')
+  assert.deepEqual(await chooseStatus(page, 'VPN 是什么', '已解决'), ['已解决', '暂时搁置'], '未手动标记时没有「按学习进度判断」')
+  await until(page, () => ![...document.querySelectorAll('.lod-qt > .lod-qt-list .lod-qt-item')].some((e) => e.textContent.includes('VPN 是什么')))
+  assert.match(await page.$eval('.lod-qt-sum', (e) => e.textContent), /待解决 1 个，已解决 1 个/)
+  await page.click('[aria-controls="lod-qt-done"]')
   await until(page, () => document.querySelector('#lod-qt-done .lod-qt-item.is-resolved'))
-  assert.equal((await item(page, 'VPN 是什么')).btn, '撤销已解决')
+  assert.equal(await page.$eval('#lod-qt-done .lod-kp-chip', (b) => b.className), 'lod-kp-chip is-learned')
   assert.match(await page.$eval('.lod-fp-entry', (e) => e.innerText), /解决 1 个提问/)
   const saved = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('lod-progress')).points).filter((p) => p.s === 'resolved').length)
   assert.equal(saved, 1, '保存在学习记录中，可随备份导出')
-  await page.evaluate(() => document.querySelector('#lod-qt-done .lod-qt-btn').click())
-  await until(page, () => !document.querySelector('.lod-qt-toggle'))
+
+  // 改为暂时搁置，再改回按学习进度判断
+  assert.deepEqual(await chooseStatus(page, 'VPN 是什么', '暂时搁置'), ['已解决', '暂时搁置', '按学习进度判断'])
+  await until(page, () => document.querySelector('.lod-qt-sum').textContent.includes('暂时搁置 1 个'))
+  await page.click('[aria-controls="lod-qt-shelved"]')
+  await until(page, () => document.querySelector('#lod-qt-shelved .lod-qt-item.is-shelved'))
+  await chooseStatus(page, 'VPN 是什么', '按学习进度判断')
+  await until(page, () => !document.querySelector('[aria-controls="lod-qt-shelved"]') && !document.querySelector('[aria-controls="lod-qt-done"]'))
   assert.match((await item(page, 'VPN 是什么')).text, /学习中/)
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('提问追踪：状态菜单可用键盘操作，Esc 关闭后焦点回到按钮；滚动到中间、窄屏下菜单不超出屏幕', async () => {
+  for (const opts of [{ width: 1280 }, { width: 320, height: 640 }]) {
+    const { page, errors } = await open('#/footprint', opts)
+    await page.waitForSelector('.lod-qt-status button')
+    await page.evaluate(() => document.querySelectorAll('.lod-qt-status button')[1].scrollIntoView({ block: 'center' }))
+    await page.focus('.lod-qt-item:nth-child(2) .lod-qt-status button')
+    await page.keyboard.press('Enter')
+    await until(page, () => document.querySelector('.lod-qt-status .lod-menu'))
+    const r = await page.$eval('.lod-qt-status .lod-menu', (m) => m.getBoundingClientRect().toJSON())
+    assert.ok(r.left >= 0 && r.right <= opts.width && r.bottom <= (opts.height || 900), JSON.stringify(r))
+    await page.keyboard.press('Escape')
+    await until(page, () => !document.querySelector('.lod-qt-status .lod-menu'))
+    assert.equal(await page.evaluate(() => document.activeElement.closest('.lod-qt-status') !== null), true)
+    assert.deepEqual(errors, [])
+    await page.close()
+  }
+})
+
+test('节末的提问记录：只列真正的提问，同一问题只列一次', async () => {
+  const { page, errors } = await open('#/computer-networks/security/ipsec-vpn')
+  const rows = await page.$$eval('.lod-qlist li', (ls) => ls.map((l) => l.querySelector('.lod-qtext').textContent))
+  assert.equal(rows.length, new Set(rows).size, rows.join('\n'))
+  assert.ok(!rows.some((r) => r.includes('批量')), rows.join('\n'))
+  assert.match(await page.$eval('.lod-qlist li', (l) => l.querySelector('.lod-qmeta').textContent), /^2026-12-06　补写；2026-12-09　修订$/)
   assert.deepEqual(errors, [])
   await page.close()
 })
@@ -290,7 +336,7 @@ test('提问追踪：学习概况页列出待解决的提问与继续学习的�
   assert.ok(titles.includes('待解决的提问'), titles.join('、'))
   const go = await page.$$eval('.lod-qt-go', (as) => as.map((a) => a.getAttribute('href')))
   assert.ok(go.includes('#/computer-networks/security/cryptography'), '先从前置知识开始')
-  assert.equal(await page.$$eval('.lod-qt-btn', (b) => b.length), 0, '概况页只列出，不在此处标记')
+  assert.equal(await page.$$eval('.lod-qt-item button', (b) => b.length), 0, '概况页只列出状态，不在此处更改')
   await page.close()
   for (const opts of [{ width: 375, height: 760 }, { width: 320, height: 640, dark: true }]) {
     for (const hash of ['#/footprint', '#/progress']) {

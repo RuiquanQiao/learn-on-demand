@@ -1,12 +1,13 @@
 // 学习足迹（#/footprint）：提问追踪 + 版图回放 + 学习日志。
 // 三个层次与全站的三级亮度一致：新增（涉猎，最暗）→ 编写（深入，较亮）→ 学会（最亮）。
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import content from 'virtual:lod-content'
 import { href } from './route.js'
 import { useProgress, setPointStatus } from './progress-store.js'
 import { dayKey } from '../lib/progress.mjs'
 import { journal, snapshot, dayRange, totals, courseStart, courseStartAt, replayFrames, endOfDay, questionTracks } from '../lib/footprint.mjs'
 import { IconChevron } from './icons.jsx'
+import { Menu, useDismiss } from './Popover.jsx'
 
 const WEEK = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
 const md = (day) => `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日`
@@ -222,18 +223,62 @@ function MapPanel({ entries, progress, today }) {
 }
 
 /* ---------- 提问追踪 ---------- */
-const QSTATE = { open: '未开始', learning: '学习中', resolved: '已解决' }
+const QSTATE = { open: '未开始', learning: '学习中', resolved: '已解决', shelved: '暂时搁置' }
+// 状态按钮沿用知识点状态按钮的外观（lod-kp-chip）：已解决与已学会同色
+const QCHIP = { open: 'none', learning: 'learning', resolved: 'learned', shelved: 'shelved' }
 
 function PlaceState({ p }) {
   if (p.section.status !== 'written') return <span className="lod-qt-frac">{p.done ? '已掌握' : '未编写'}</span>
   return <span className={`lod-qt-frac${p.done ? ' is-done' : ''}`}>{p.done ? '已学会' : `已学会 ${p.learned}/${p.total}`}</span>
 }
 
-/** 一个提问：原话、状态、引出的各节（按学习顺序）；compact 时不列各节 */
+/**
+ * 提问的状态按钮：与知识点的状态按钮相同，一个按钮显示当前状态，点开在菜单中更改。
+ * 未手动标记时状态按学习进度自动判断（未开始、学习中、全部学会即已解决）；手动可标为已解决或暂时搁置，也可改回按学习进度判断。
+ */
+function QuestionStatus({ t }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  const close = useCallback(() => setOpen(false), [])
+  useDismiss(open, close, ref)
+  const pick = (s) => () => {
+    setOpen(false)
+    setPointStatus(t.key, s)
+    ref.current?.querySelector('[aria-haspopup]')?.focus()
+  }
+  const items = [
+    { key: 'resolved', label: '已解决', swatch: 'learned', checked: t.status === 'resolved', onSelect: pick('resolved') },
+    { key: 'shelved', label: '暂时搁置', swatch: 'shelved', checked: t.status === 'shelved', onSelect: pick('shelved') },
+    ...(t.manual ? [{ key: 'sep', sep: true }, { key: 'auto', label: '按学习进度判断', tone: 'muted', checked: false, onSelect: pick(null) }] : []),
+  ]
+  const chip = QCHIP[t.status]
+  return (
+    <span className="lod-kp-chip-wrap is-label lod-qt-status" ref={ref}>
+      <button
+        type="button"
+        className={`lod-kp-chip is-${chip}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`提问的状态：${QSTATE[t.status]}`}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <i className="lod-kp-chip-dot" aria-hidden="true" />
+        <span className="lod-kp-chip-text">{QSTATE[t.status]}</span>
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+          <path d="M2 3.5l3 3 3-3" />
+        </svg>
+      </button>
+      {open && <Menu label="提问的状态" items={items} />}
+    </span>
+  )
+}
+
+/** 一个提问：原话、状态、引出的各节（按学习顺序）；compact 时只读（学习概况页），不列各节，给出下一节入口 */
 export function QuestionItem({ t, compact = false }) {
   const meta = [`${md(t.date)}提问` + (t.days > 0 && t.status !== 'resolved' ? `，已过 ${t.days} 天` : '')]
   if (t.status === 'resolved') meta.push(t.manual ? `${md(t.resolvedOn)}标为已解决` : `${md(t.resolvedOn)}全部学会`)
   else if (t.total > 0) meta.push(`已学会 ${t.learned}/${t.total} 个知识点`)
+  if (compact) meta.unshift(QSTATE[t.status])
   const first = t.places.find((p) => !p.done) || t.places[0]
   // 各节分属多门课程时才标出课程名
   const multi = new Set(t.places.map((p) => p.course.slug)).size > 1
@@ -243,13 +288,8 @@ export function QuestionItem({ t, compact = false }) {
       <div className="lod-qt-body">
         <p className="lod-qt-q">{t.q}</p>
         <div className="lod-qt-meta">
-          <span className="lod-qt-state">{QSTATE[t.status]}</span>
+          {!compact && <QuestionStatus t={t} />}
           <span>{meta.join('；')}</span>
-          {!compact && (t.status !== 'resolved' || t.manual) && (
-            <button type="button" className="lod-btn lod-qt-btn" onClick={() => setPointStatus(t.key, t.manual ? null : 'resolved')}>
-              {t.manual ? '撤销已解决' : '标为已解决'}
-            </button>
-          )}
           {compact && first && (
             <a className="lod-qt-go" href={href(first.route)}>
               继续学习：{first.section.number} {first.section.title}
@@ -276,9 +316,30 @@ export function QuestionItem({ t, compact = false }) {
   )
 }
 
+/** 收起的一组提问（暂时搁置、已解决） */
+function QuestionGroup({ id, title, tracks }) {
+  const [open, setOpen] = useState(false)
+  if (!tracks.length) return null
+  return (
+    <div className="lod-qt-group">
+      <button type="button" className="lod-fp-more lod-qt-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <IconChevron open={open} />
+        {title}（{tracks.length}）
+      </button>
+      {open && (
+        <ol className="lod-qt-list" id={id}>
+          {tracks.map((t) => (
+            <QuestionItem key={t.key} t={t} />
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
+
 function QuestionTracks({ tracks }) {
-  const [showDone, setShowDone] = useState(false)
-  const open = tracks.filter((t) => t.status !== 'resolved')
+  const open = tracks.filter((t) => t.status === 'open' || t.status === 'learning')
+  const shelved = tracks.filter((t) => t.status === 'shelved')
   const done = tracks.filter((t) => t.status === 'resolved')
   return (
     <section className="lod-qt" aria-labelledby="lod-qt-h">
@@ -288,7 +349,7 @@ function QuestionTracks({ tracks }) {
       ) : (
         <>
           <p className="lod-qt-sum">
-            未解决 {open.length} 个，已解决 {done.length} 个。各节按学习顺序排列：先学前置知识，再读直接解答的一节；各节的知识点全部学会后自动视为已解决。
+            待解决 {open.length} 个{shelved.length > 0 && `，暂时搁置 ${shelved.length} 个`}，已解决 {done.length} 个。各节按学习顺序排列：先学前置知识，再读直接解答的一节；各节的知识点全部学会后自动视为已解决。
           </p>
           {open.length > 0 && (
             <ol className="lod-qt-list">
@@ -297,21 +358,8 @@ function QuestionTracks({ tracks }) {
               ))}
             </ol>
           )}
-          {done.length > 0 && (
-            <>
-              <button type="button" className="lod-fp-more lod-qt-toggle" aria-expanded={showDone} aria-controls="lod-qt-done" onClick={() => setShowDone(!showDone)}>
-                <IconChevron open={showDone} />
-                已解决的提问（{done.length}）
-              </button>
-              {showDone && (
-                <ol className="lod-qt-list" id="lod-qt-done">
-                  {done.map((t) => (
-                    <QuestionItem key={t.key} t={t} />
-                  ))}
-                </ol>
-              )}
-            </>
-          )}
+          <QuestionGroup id="lod-qt-shelved" title="暂时搁置的提问" tracks={shelved} />
+          <QuestionGroup id="lod-qt-done" title="已解决的提问" tracks={done} />
         </>
       )}
     </section>

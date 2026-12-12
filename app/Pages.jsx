@@ -6,6 +6,7 @@ import { ContinueCard, KnowledgePoints, useSectionLearned } from './Progress.jsx
 import { RevisionNotice, RevisionMarks } from './Revisions.jsx'
 import { useProgress, setPointStatus } from './progress-store.js'
 import { statusOf, dayKey } from '../lib/progress.mjs'
+import { askedQuestions } from '../lib/footprint.mjs'
 
 function TocRow({ to, num, text, right, muted, strong, done }) {
   return (
@@ -199,6 +200,7 @@ export function SectionLoading({ course, chapter, section, failed, retry }) {
 
 export function SectionPage({ course, chapter, section, html }) {
   const [prev, next] = neighbours(course, section)
+  const asked = askedQuestions(section.questions)
   const docRef = useRef(null)
   const route = `${course.slug}/${chapter.slug}/${section.slug}`
   return (
@@ -218,7 +220,7 @@ export function SectionPage({ course, chapter, section, html }) {
       <KnowledgePoints route={route} section={section} docRef={docRef} html={html} />
       <RevisionMarks route={route} docRef={docRef} html={html} />
 
-      {(section.refs.length > 0 || section.questions.length > 0) && (
+      {(section.refs.length > 0 || asked.length > 0) && (
         <footer className="lod-sec-foot">
           {section.refs.length > 0 && (
             <section aria-labelledby="lod-refs">
@@ -230,16 +232,13 @@ export function SectionPage({ course, chapter, section, html }) {
               </ol>
             </section>
           )}
-          {section.questions.length > 0 && (
+          {asked.length > 0 && (
             <section aria-labelledby="lod-qs">
               <h2 id="lod-qs">提问记录</h2>
               <ol className="lod-qlist">
-                {section.questions.map((q, i) => (
-                  <li key={i}>
-                    <span className="lod-qmeta">
-                      {q.date}
-                      {q.action ? `　${q.action}` : ''}
-                    </span>
+                {asked.map((q) => (
+                  <li key={q.q}>
+                    <span className="lod-qmeta">{q.times.map((x) => x.date + (x.action ? `　${x.action}` : '')).join('；')}</span>
                     <span className="lod-qtext">{q.q}</span>
                   </li>
                 ))}
@@ -330,3 +329,4 @@ export function CourseBand({ course }) {
     </div>
   )
 }
+

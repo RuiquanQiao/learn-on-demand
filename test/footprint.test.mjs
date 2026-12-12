@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { gitTimeline } from '../lib/timeline.mjs'
-import { journal, snapshot, totals, dayRange, replayFrames, courseStartAt, questionTracks } from '../lib/footprint.mjs'
+import { journal, snapshot, totals, dayRange, replayFrames, courseStartAt, questionTracks, askedQuestions } from '../lib/footprint.mjs'
 import { dayKey, emptyProgress, setStatus, sectionKey, pointKey, questionKey, sectionLevel, levelTotals, parseProgress, STATUSES, POINT_STATUSES } from '../lib/progress.mjs'
 import { loadCourses } from '../lib/courses.mjs'
 
@@ -288,7 +288,7 @@ test('questionTracks：可手动标为已解决与撤销；未解决的排在前
   courses[0].chapters[0].sections[2].questions = [{ date: '2026-12-03', q: '另一个提问', kind: 'question' }]
   let list = questionTracks(courses, p, '2026-12-05')
   assert.deepEqual(list.map((x) => x.status), ['open', 'resolved'])
-  assert.equal(list[1].manual, true)
+  assert.equal(list[1].manual, 'resolved')
   assert.equal(list[1].resolvedOn, dayKey('2026-12-04T08:00:00Z'))
   p = setStatus(p, questionKey('2026-12-01', '更早的提问'), null)
   courses[0].chapters[0].sections[3].questions = [{ date: '2026-12-01', q: '更早的提问', kind: 'question' }]
@@ -301,4 +301,50 @@ test('questionTracks：可手动标为已解决与撤销；未解决的排在前
   assert.notEqual(questionKey('2026-12-02', '甲'), questionKey('2026-12-02', '乙'))
   assert.equal(questionKey('2026-12-02', '甲'), questionKey('2026-12-02', '甲'))
   assert.deepEqual(questionTracks([], emptyProgress()), [], '没有课程时为空')
+})
+
+test('questionTracks：可暂时搁置，手动标记优先于自动判断；排序为待解决、暂时搁置、已解决；改回按学习进度判断', () => {
+  const courses = asked()
+  courses[0].chapters[0].sections[2].questions = [{ date: '2026-12-03', q: '另一个提问', kind: 'question' }]
+  courses[0].chapters[0].sections[3].questions = [{ date: '2026-12-04', q: '第三个提问', kind: 'question' }]
+  const k = (d, q) => questionKey(d, q)
+  let p = setStatus(emptyProgress(), k('2026-12-02', '为什么 r = 1 就在一条直线上？'), 'shelved', new Date('2026-12-04T08:00:00Z'))
+  p = setStatus(p, k('2026-12-04', '第三个提问'), 'resolved', new Date('2026-12-04T09:00:00Z'))
+  let list = questionTracks(courses, p, '2026-12-05')
+  assert.deepEqual(list.map((x) => [x.q, x.status]), [['另一个提问', 'open'], ['为什么 r = 1 就在一条直线上？', 'shelved'], ['第三个提问', 'resolved']])
+  assert.equal(list[1].manual, 'shelved')
+  // 学完全部知识点后，暂时搁置的标记仍优先；改回按学习进度判断后自动视为已解决
+  for (const id of ['p1', 'p2', 'p3']) p = setStatus(p, pointKey('c1', id), 'learned')
+  p = setStatus(p, courses[1].chapters[0].sections[0].key, 'known')
+  assert.equal(questionTracks(courses, p, '2026-12-05')[1].status, 'shelved')
+  p = setStatus(p, k('2026-12-02', '为什么 r = 1 就在一条直线上？'), null)
+  const t = questionTracks(courses, p, '2026-12-05').find((x) => x.q.startsWith('为什么 r'))
+  assert.deepEqual([t.status, t.manual, t.auto], ['resolved', null, true])
+  assert.equal(journal(courses, p, '2026-12-05').some((d) => d.resolved.some((x) => x.status === 'shelved')), false, '暂时搁置不记为解决')
+})
+
+test('askedQuestions：节末只列真正的提问；同一问题只列一次，日期与动作合在一起', () => {
+  const q = 'VPN 是什么？'
+  const list = askedQuestions([
+    { date: '2026-12-06', q, action: '补写', kind: 'question' },
+    { date: '2026-12-09', q, action: '修订', kind: 'bulk' },
+    { date: '2026-12-10', q: '为了用掉额度，都写出来', action: '补写', kind: 'bulk' },
+    { date: '2026-12-10', q: '系统学习', action: '补写', kind: 'goal' },
+    { date: '2026-12-11', q, action: '修订', kind: 'question' },
+    { date: '2026-12-11', q, action: '修订', kind: 'question' },
+  ])
+  assert.deepEqual(list, [{ q, times: [{ date: '2026-12-06', action: '补写' }, { date: '2026-12-11', action: '修订' }] }])
+  assert.deepEqual(askedQuestions(undefined), [])
+})
+
+test('questionTracks：同一问题在不同日子再问，仍是同一条提问，日期取最早的一次', () => {
+  const courses = asked()
+  const [a] = courses[0].chapters[0].sections
+  a.questions.push({ date: '2026-12-04', q: '为什么 r = 1 就在一条直线上？', kind: 'question', action: '修订' })
+  courses[0].chapters[0].sections[0].questions.unshift({ date: '2026-12-01', q: '为什么 r = 1 就在一条直线上？', kind: 'question' })
+  const list = questionTracks(courses, emptyProgress(), '2026-12-05')
+  assert.equal(list.length, 1)
+  assert.equal(list[0].date, '2026-12-01')
+  assert.equal(list[0].key, questionKey('2026-12-01', list[0].q))
+  assert.equal(list[0].places.length, 3)
 })

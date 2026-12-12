@@ -12,6 +12,13 @@ questions:
   - date: 2026-12-06
     q: "VPN 是什么，它是怎么让我在校外访问学校内网的？（搭建本工具时的示例问题）"
     action: 补写
+  - date: 2026-12-09
+    q: "VPN 是什么，它是怎么让我在校外访问学校内网的？（搭建本工具时的示例问题）"
+    action: 修订
+  - date: 2026-12-10
+    q: "为用满额度，批量补写本课尚未编写的节"
+    action: 修订
+    kind: bulk
   - date: 2026-12-06
     q: "隧道模式下外层 IP 首部与内层 IP 首部分别由谁填写？抓包看到的 ESP 载荷为什么无法解读？示例抓包文件 capture-ipsec-tunnel-mode-esp-sa-0x0000c0ffee-from-campus-gateway-to-laptop.pcapng"
     action: 修订
