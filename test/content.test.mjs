@@ -139,6 +139,26 @@ test('buildContent：每节都有页面数据与搜索条目，站内失效链�
   assert.equal(c.courses[0].chapters[0].sections[0].status, 'written')
 })
 
+test('buildContent：链接指向某节中不存在的小标题时报告失效（点开会停在节首）', () => {
+  const dir = tmpDir()
+  scaffold({ slug: 'net', title: '网络', chapters: [{ slug: 'sec', title: '安全', sections: [{ slug: 'vpn', title: 'VPN' }, { slug: 'tls', title: 'TLS' }] }] }, dir)
+  fs.writeFileSync(path.join(dir, 'net', 'sec', 'tls.md'), '---\ntitle: TLS\norder: 20\n---\n\n## 握手 {#handshake}\n\n正文。\n')
+  fs.writeFileSync(path.join(dir, 'net', 'sec', 'vpn.md'), '---\ntitle: VPN\norder: 10\n---\n\n见 [握手](/net/sec/tls#handshake) 与 [旧小标题](/net/sec/tls#gone)。\n')
+  assert.deepEqual(buildContent(dir).broken, ['net/sec/vpn.md → /net/sec/tls#gone（net/sec/tls 中没有小标题 #gone）'])
+})
+
+test('lod links：列出链接到某节（或其中某个小标题）的各处，带行号；本节自己的链接与公共文件不算', async () => {
+  const { linksTo } = await import('../lib/links.mjs')
+  const dir = tmpDir()
+  scaffold({ slug: 'net', title: '网络', chapters: [{ slug: 'sec', title: '安全', sections: [{ slug: 'vpn', title: 'VPN' }, { slug: 'tls', title: 'TLS' }, { slug: 'ip', title: 'IP' }] }] }, dir)
+  fs.writeFileSync(path.join(dir, 'net', 'sec', 'tls.md'), '---\ntitle: TLS\norder: 20\n---\n\n## 握手 {#handshake}\n\n见 [本节](/net/sec/tls#handshake)。\n')
+  fs.writeFileSync(path.join(dir, 'net', 'sec', 'vpn.md'), '---\ntitle: VPN\norder: 10\n---\n\n第一行。\n\n见 [握手](/net/sec/tls#handshake)、[TLS](/net/sec/tls.md) 与 ![图](/images/x.png)。\n')
+  fs.writeFileSync(path.join(dir, 'net', 'sec', 'ip.md'), '---\ntitle: IP\norder: 30\n---\n\n<a href="/net/sec/tls/">TLS</a>\n')
+  const all = linksTo(dir, 'net/sec/tls')
+  assert.deepEqual(all.map((l) => [l.from, l.anchor, l.line]).sort(), [['net/sec/ip', '', 6], ['net/sec/vpn', '', 8], ['net/sec/vpn', 'handshake', 8]])
+  assert.deepEqual(linksTo(dir, 'net/sec/tls#handshake').map((l) => l.from), ['net/sec/vpn'])
+})
+
 test('真实课程内容构建无失效链接', () => {
   const c = buildContent(path.resolve('test/fixtures/data/courses'))
   assert.deepEqual(c.broken, [])

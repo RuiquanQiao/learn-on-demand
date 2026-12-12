@@ -4,6 +4,7 @@
 //   lod where                             显示当前使用的数据目录、线上网址与本地网页
 //   lod outline [课程]                    列出课程，或打印某门课程的完整目录
 //   lod scaffold <大纲.yaml>              按大纲生成课程骨架，已存在的文件不覆盖
+//   lod links <课程/章/节>[#ID]           列出链接到这一节（或其中某个小标题）的各处，修订前查看
 //   lod check                             检查课程文件是否符合约定
 //   lod build                             构建网页（数据目录下的 dist/ 与 local-site/）
 //   lod dev                               启动开发服务器（仅供 agent 检查界面）
@@ -27,7 +28,7 @@ function ensureHook(dir) {
 }
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const SCRIPTS = { outline: 'outline.mjs', scaffold: 'scaffold.mjs', check: 'check.mjs', build: 'build.mjs' }
+const SCRIPTS = { outline: 'outline.mjs', scaffold: 'scaffold.mjs', links: 'links.mjs', check: 'check.mjs', build: 'build.mjs' }
 
 function takeOption(args, name) {
   const i = args.indexOf(name)

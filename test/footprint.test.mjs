@@ -348,3 +348,48 @@ test('questionTracks：同一问题在不同日子再问，仍是同一条提问
   assert.equal(list[0].key, questionKey('2026-12-01', list[0].q))
   assert.equal(list[0].places.length, 3)
 })
+
+test('questionTracks：一个提问可有多个解答节（分属不同课程）；写了 step 的按 step 排在前面，at 使链接直达知识点', () => {
+  const courses = sample()
+  const [a, b] = courses[0].chapters[0].sections
+  const [e] = courses[1].chapters[0].sections
+  e.status = 'written'
+  e.points = [{ id: 'p9', num: '1.1.1', text: '九' }]
+  const q = { date: '2026-12-03', q: '为什么 GPU 训练比 CPU 快？', kind: 'question' }
+  // 书中顺序为 a、b、e；读者应先读 e，再读 a，b 未写 step
+  a.questions = [{ ...q, step: 2, at: 'p2' }]
+  b.questions = [{ ...q }]
+  e.questions = [{ ...q, step: 1, at: 'p9' }]
+  const [t] = questionTracks(courses, emptyProgress(), '2026-12-05')
+  assert.deepEqual(t.places.map((p) => [p.section.slug, p.role, p.step, p.at]), [['e', 'answer', 1, 'p9'], ['a', 'answer', 2, 'p2'], ['b', 'answer', null, null]])
+})
+
+test('questionTracks：at 不是本节现有的知识点时退回节首；同一节对同一提问的多条记录以写了 step、at 的为准', () => {
+  const courses = sample()
+  const [a, b] = courses[0].chapters[0].sections
+  const q = { date: '2026-12-03', q: '问', kind: 'question' }
+  a.questions = [{ ...q, at: 'gone' }]
+  b.questions = [{ ...q }, { ...q, step: 1, at: 'p3' }]
+  const [t] = questionTracks(courses, emptyProgress(), '2026-12-05')
+  assert.deepEqual(t.places.map((p) => [p.section.slug, p.step, p.at]), [['b', 1, 'p3'], ['a', null, null]])
+})
+
+test('lod check：questions.step 为正整数，questions.at 为本节的知识点 ID；站内链接的页面与小标题须存在', async () => {
+  const { checkCourses } = await import('../lib/check.mjs')
+  const dir = tmpDir()
+  const ch = path.join(dir, 'c', 'ch')
+  fs.mkdirSync(ch, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'c', 'index.md'), '---\ntitle: 课\n---\n')
+  fs.writeFileSync(path.join(ch, 'index.md'), '---\ntitle: 章\norder: 10\n---\n')
+  const qs = (extra) => `questions:\n  - date: 2026-12-09\n    q: 问\n${extra}`
+  fs.writeFileSync(path.join(ch, 'a.md'), `---\ntitle: 甲\norder: 10\nstatus: written\n${qs('    step: 0\n    at: nope\n')}---\n\n## 一 {#one}\n\n见 [乙](/c/ch/b#two)、[乙的旧小标题](/c/ch/b#old)、[丙](/c/ch/z)。\n`)
+  fs.writeFileSync(path.join(ch, 'b.md'), `---\ntitle: 乙\norder: 20\nstatus: written\n${qs('    step: 1\n    at: two\n')}---\n\n## 二 {#two}\n\n正文\n`)
+  const { problems } = checkCourses(dir)
+  const has = (re) => problems.filter((p) => re.test(p))
+  assert.equal(has(/questions\.step 应为正整数/).length, 1, problems.join('\n'))
+  assert.equal(has(/questions\.at「nope」不是本节的知识点 ID，可选：one/).length, 1, problems.join('\n'))
+  assert.equal(has(/#old 在 c\/ch\/b 中不存在/).length, 1, problems.join('\n'))
+  assert.equal(has(/\/c\/ch\/z 指向的页面不存在/).length, 1, problems.join('\n'))
+  assert.equal(has(/c\/ch\/b\.md/).length, 0, 'b 的记录合规')
+  assert.equal(problems.length, 4, problems.join('\n'))
+})

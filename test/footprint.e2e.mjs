@@ -272,7 +272,7 @@ test('提问追踪：每个提问列出引出的各节（先前置知识，后�
   assert.deepEqual(vpn.links, ['#/computer-networks/security/ipsec-vpn'])
   const tun = await item(page, '隧道模式')
   assert.deepEqual(tun.roles, ['前置知识', '解答'])
-  assert.deepEqual(tun.links, ['#/computer-networks/security/cryptography', '#/computer-networks/security/ipsec-vpn'])
+  assert.deepEqual(tun.links, ['#/computer-networks/security/cryptography', '#/computer-networks/security/ipsec-vpn#ipsec-overview'])
   assert.match(tun.text, /未编写/)
   // 每个提问恰好一个状态控件：状态按钮（与知识点相同的 lod-kp-chip），没有另外的标签或按钮
   const controls = await page.$$eval('.lod-qt-item', (els) => els.map((e) => [e.querySelectorAll('button').length, e.querySelectorAll('.lod-qt-meta .lod-kp-chip').length]))
@@ -363,6 +363,24 @@ test('学习日志：批量新开的课程合为一行「批量编写」，不�
     return [...e.querySelectorAll('.lod-fp-goals li')].map((li) => li.innerText.replace(/\s+/g, ' '))
   })
   assert.deepEqual(goals, ['批量编写 批量新开 1 门课程：计算机网络'])
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('提问追踪：点开写了 at 的一节，网页打开该节并滚动到这个知识点（正文按需加载完成后）', async () => {
+  const { page, errors } = await open('#/footprint')
+  await page.waitForSelector('.lod-qt-item')
+  await page.evaluate(() => {
+    const el = [...document.querySelectorAll('.lod-qt-item')].find((e) => e.querySelector('.lod-qt-q').textContent.startsWith('隧道模式'))
+    el.querySelector('.lod-qt-path a[href$="#ipsec-overview"]').click()
+  })
+  await until(page, () => document.getElementById('ipsec-overview') && !document.querySelector('.lod-loading'))
+  // 滚动在下一帧进行
+  await until(page, () => {
+    const top = document.getElementById('ipsec-overview').getBoundingClientRect().top
+    return top >= 0 && top < innerHeight / 2
+  })
+  assert.ok(await page.evaluate(() => scrollY > 0), '页面已滚动，未停在节首')
   assert.deepEqual(errors, [])
   await page.close()
 })

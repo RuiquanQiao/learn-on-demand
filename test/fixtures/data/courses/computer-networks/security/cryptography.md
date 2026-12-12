@@ -8,6 +8,7 @@ questions:
     action: 补写
     kind: question
     role: prerequisite
+    step: 1
 refs:
   - source: kurose-ross-8e
     loc: 第 8.2 节 Principles of Cryptography

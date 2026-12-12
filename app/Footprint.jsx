@@ -291,7 +291,7 @@ export function QuestionItem({ t, compact = false }) {
           {!compact && <QuestionStatus t={t} />}
           <span>{meta.join('；')}</span>
           {compact && first && (
-            <a className="lod-qt-go" href={href(first.route)}>
+            <a className="lod-qt-go" href={href(first.route, first.at)}>
               继续学习：{first.section.number} {first.section.title}
             </a>
           )}
@@ -301,7 +301,7 @@ export function QuestionItem({ t, compact = false }) {
             {t.places.map((p) => (
               <li key={p.route} className={p.done ? 'is-done' : undefined}>
                 <span className={`lod-qt-role is-${p.role}`}>{p.role === 'prerequisite' ? '前置知识' : '解答'}</span>
-                <a href={href(p.route)}>
+                <a href={href(p.route, p.at)}>
                   <span className="lod-fp-num">{p.section.number}</span>
                   {p.section.title}
                 </a>
