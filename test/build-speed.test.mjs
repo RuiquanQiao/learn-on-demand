@@ -10,7 +10,7 @@ import mathjax3 from 'markdown-it-mathjax3'
 import { gitHistory } from '../lib/history.mjs'
 import { gitTimeline } from '../lib/timeline.mjs'
 import { buildContent } from '../lib/content.mjs'
-import { openCache } from '../lib/cache.mjs'
+import { openCache, cacheSources } from '../lib/cache.mjs'
 import { renderMathBatch } from '../lib/mathjax.mjs'
 import { buildFontScript } from '../lib/fonts.mjs'
 
@@ -187,4 +187,10 @@ test('字体裁剪缓存：用到的字相同就取用上次的结果，与文�
   assert.equal(d.js, (await buildFontScript('hei', '学习足迹abc龘')).js)
   assert.notEqual(d.js, a.js)
   assert.equal(cache.stats.miss - before, 1 + 2, '整套一次、黑体两个字重的字体文件各一次')
+})
+
+test('缓存版本只随缓存结果依赖的源文件变化：改学习足迹、课程排序等文件后缓存照常使用', () => {
+  const src = cacheSources()
+  for (const f of ['render.mjs', 'math.mjs', 'mathjax.mjs', 'export.mjs', 'history.mjs', 'fonts.mjs', 'cache.mjs']) assert.ok(src.includes(f), f)
+  for (const f of ['content.mjs', 'courses.mjs', 'footprint.mjs', 'timeline.mjs', 'local-sync.mjs']) assert.ok(!src.includes(f), f)
 })
