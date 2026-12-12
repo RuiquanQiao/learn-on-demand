@@ -141,7 +141,7 @@ test('lod check：一件事只记一个 q——同日的 q 截取原话、带省
   ])
   const has = (re) => p.filter((x) => re.test(x)).length
   assert.equal(has(/^b\.md: q「上哪儿去看官方文档？」是 a\.md 的同日记录.*的一部分/), 1, p.join('\n'))
-  assert.equal(has(/^c\.md: q 用省略号截取了原话/), 1, p.join('\n'))
+  assert.equal(has(/^c\.md: q 用省略号截取了读者的问题/), 1, p.join('\n'))
   assert.equal(has(/^d\.md: .*只差标点或空格/), 1, p.join('\n'))
   // 接入 checkCourses：节的提问记录截取了原话时报告
   const dir = data({ page: false })
