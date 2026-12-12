@@ -1,11 +1,12 @@
 // 知识点学习状态的界面：知识点左侧（或副栏）的状态按钮、学会时的提示、继续学习入口、学习概况页。
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Menu, useDismiss } from './Popover.jsx'
 import { createPortal } from 'react-dom'
 import content from 'virtual:lod-content'
 import { href } from './route.js'
 import { LevelBar, LevelLegend, LevelText } from './Levels.jsx'
-import { ProgressTabs } from './Footprint.jsx'
+import { ProgressTabs, QuestionItem } from './Footprint.jsx'
+import { questionTracks } from '../lib/footprint.mjs'
 import { useProgress, setPointStatus, exportProgress, importProgress } from './progress-store.js'
 import {
   POINT_STATUSES,
@@ -336,6 +337,26 @@ function DailyChart({ days }) {
   )
 }
 
+/** 待解决的提问：最早的三个，完整列表在学习足迹页 */
+function OpenQuestions({ progress }) {
+  const today = dayKey(new Date())
+  const open = useMemo(() => questionTracks(content.courses, progress, today), [progress, today]).filter((t) => t.status !== 'resolved')
+  if (!open.length) return null
+  return (
+    <section className="lod-psec">
+      <h2>待解决的提问</h2>
+      <ol className="lod-qt-list is-compact">
+        {open.slice(0, 3).map((t) => (
+          <QuestionItem key={t.key} t={t} compact />
+        ))}
+      </ol>
+      <p className="lod-qt-all">
+        <a href="#/footprint">{open.length > 3 ? `查看全部 ${open.length} 个待解决的提问` : '在学习足迹中查看各提问引出的节'}</a>
+      </p>
+    </section>
+  )
+}
+
 export function ProgressPage() {
   const progress = useProgress()
   const fileRef = useRef(null)
@@ -383,6 +404,8 @@ export function ProgressPage() {
       </section>
 
       <ContinueCard />
+
+      <OpenQuestions progress={progress} />
 
       <section className="lod-psec">
         <h2>近 30 天每天学会的知识点</h2>

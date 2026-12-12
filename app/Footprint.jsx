@@ -1,11 +1,11 @@
-// 学习足迹（#/footprint）：版图回放 + 学习日志。
+// 学习足迹（#/footprint）：提问追踪 + 版图回放 + 学习日志。
 // 三个层次与全站的三级亮度一致：新增（涉猎，最暗）→ 编写（深入，较亮）→ 学会（最亮）。
 import { useEffect, useMemo, useRef, useState } from 'react'
 import content from 'virtual:lod-content'
 import { href } from './route.js'
-import { useProgress } from './progress-store.js'
+import { useProgress, setPointStatus } from './progress-store.js'
 import { dayKey } from '../lib/progress.mjs'
-import { journal, snapshot, dayRange, totals, courseStart, courseStartAt, replayFrames, endOfDay } from '../lib/footprint.mjs'
+import { journal, snapshot, dayRange, totals, courseStart, courseStartAt, replayFrames, endOfDay, questionTracks } from '../lib/footprint.mjs'
 import { IconChevron } from './icons.jsx'
 
 const WEEK = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
@@ -221,6 +221,103 @@ function MapPanel({ entries, progress, today }) {
   )
 }
 
+/* ---------- 提问追踪 ---------- */
+const QSTATE = { open: '未开始', learning: '学习中', resolved: '已解决' }
+
+function PlaceState({ p }) {
+  if (p.section.status !== 'written') return <span className="lod-qt-frac">{p.done ? '已掌握' : '未编写'}</span>
+  return <span className={`lod-qt-frac${p.done ? ' is-done' : ''}`}>{p.done ? '已学会' : `已学会 ${p.learned}/${p.total}`}</span>
+}
+
+/** 一个提问：原话、状态、引出的各节（按学习顺序）；compact 时不列各节 */
+export function QuestionItem({ t, compact = false }) {
+  const meta = [`${md(t.date)}提问` + (t.days > 0 && t.status !== 'resolved' ? `，已过 ${t.days} 天` : '')]
+  if (t.status === 'resolved') meta.push(t.manual ? `${md(t.resolvedOn)}标为已解决` : `${md(t.resolvedOn)}全部学会`)
+  else if (t.total > 0) meta.push(`已学会 ${t.learned}/${t.total} 个知识点`)
+  const first = t.places.find((p) => !p.done) || t.places[0]
+  // 各节分属多门课程时才标出课程名
+  const multi = new Set(t.places.map((p) => p.course.slug)).size > 1
+  return (
+    <li className={`lod-qt-item is-${t.status}`}>
+      <span className="lod-qt-mark" aria-hidden="true" />
+      <div className="lod-qt-body">
+        <p className="lod-qt-q">{t.q}</p>
+        <div className="lod-qt-meta">
+          <span className="lod-qt-state">{QSTATE[t.status]}</span>
+          <span>{meta.join('；')}</span>
+          {!compact && (t.status !== 'resolved' || t.manual) && (
+            <button type="button" className="lod-btn lod-qt-btn" onClick={() => setPointStatus(t.key, t.manual ? null : 'resolved')}>
+              {t.manual ? '撤销已解决' : '标为已解决'}
+            </button>
+          )}
+          {compact && first && (
+            <a className="lod-qt-go" href={href(first.route)}>
+              继续学习：{first.section.number} {first.section.title}
+            </a>
+          )}
+        </div>
+        {!compact && t.places.length > 0 && (
+          <ol className="lod-qt-path" aria-label="引出的各节，按学习顺序排列">
+            {t.places.map((p) => (
+              <li key={p.route} className={p.done ? 'is-done' : undefined}>
+                <span className={`lod-qt-role is-${p.role}`}>{p.role === 'prerequisite' ? '前置知识' : '解答'}</span>
+                <a href={href(p.route)}>
+                  <span className="lod-fp-num">{p.section.number}</span>
+                  {p.section.title}
+                </a>
+                {multi && <CourseName course={p.course} />}
+                <PlaceState p={p} />
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </li>
+  )
+}
+
+function QuestionTracks({ tracks }) {
+  const [showDone, setShowDone] = useState(false)
+  const open = tracks.filter((t) => t.status !== 'resolved')
+  const done = tracks.filter((t) => t.status === 'resolved')
+  return (
+    <section className="lod-qt" aria-labelledby="lod-qt-h">
+      <h2 id="lod-qt-h">提问追踪</h2>
+      {tracks.length === 0 ? (
+        <p className="lod-muted">暂无提问记录。在 Claude Code 中提出具体问题后，由此引出的各节及其学习进度将列在此处。</p>
+      ) : (
+        <>
+          <p className="lod-qt-sum">
+            未解决 {open.length} 个，已解决 {done.length} 个。各节按学习顺序排列：先学前置知识，再读直接解答的一节；各节的知识点全部学会后自动视为已解决。
+          </p>
+          {open.length > 0 && (
+            <ol className="lod-qt-list">
+              {open.map((t) => (
+                <QuestionItem key={t.key} t={t} />
+              ))}
+            </ol>
+          )}
+          {done.length > 0 && (
+            <>
+              <button type="button" className="lod-fp-more lod-qt-toggle" aria-expanded={showDone} aria-controls="lod-qt-done" onClick={() => setShowDone(!showDone)}>
+                <IconChevron open={showDone} />
+                已解决的提问（{done.length}）
+              </button>
+              {showDone && (
+                <ol className="lod-qt-list" id="lod-qt-done">
+                  {done.map((t) => (
+                    <QuestionItem key={t.key} t={t} />
+                  ))}
+                </ol>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 /* ---------- 学习日志 ---------- */
 function Row({ level, label, summary, children }) {
   const [open, setOpen] = useState(false)
@@ -247,6 +344,8 @@ function Row({ level, label, summary, children }) {
   )
 }
 
+const KIND_LABEL = { question: '提问', goal: '学习目标', bulk: '批量编写' }
+
 const CourseName = ({ course }) => <span className="lod-fp-cref" style={{ '--course': course.color }}>{course.title}</span>
 
 function SectionLinks({ groups, tag }) {
@@ -260,12 +359,23 @@ function SectionLinks({ groups, tag }) {
               <span className="lod-fp-num">{it.section.number}</span>
               {it.section.title}
             </a>
-            {tag && <span className={`lod-fp-tag is-${it.kind}`}>{it.kind === 'goal' ? '学习目标' : '提问'}</span>}
+            {tag && <span className={`lod-fp-tag is-${it.kind}`}>{KIND_LABEL[it.kind]}</span>}
           </li>
         ))}
       </ul>
     </div>
   ))
+}
+
+/** 编写的节按来由分项：只有一类时写「均……」 */
+function writtenBreakdown(e) {
+  const parts = [
+    e.byQuestion > 0 && ['由提问引出', e.byQuestion],
+    e.byGoal > 0 && ['按学习目标编写', e.byGoal],
+    e.byBulk > 0 && ['批量编写', e.byBulk],
+  ].filter(Boolean)
+  if (parts.length === 1) return `，均${parts[0][0]}`
+  return '：' + parts.map(([l, n]) => `${l.replace('编写', '')} ${n} 节`).join('，')
 }
 
 function Day({ e }) {
@@ -340,9 +450,7 @@ function Day({ e }) {
       summary={
         <span>
           {[
-            e.writtenCount > 0 &&
-              `编写 ${e.writtenCount} 节` +
-                (e.byGoal > 0 && e.byQuestion > 0 ? `：按学习目标 ${e.byGoal} 节，由提问引出 ${e.byQuestion} 节` : `，均${e.byGoal ? '按学习目标编写' : '由提问引出'}`),
+            e.writtenCount > 0 && `编写 ${e.writtenCount} 节` + writtenBreakdown(e),
             e.questions.length > 0 && `提问 ${e.questions.length} 次`,
           ]
             .filter(Boolean)
@@ -372,13 +480,20 @@ function Day({ e }) {
     </Row>
   )
   const learnedN = e.learned.length
-  const learned = (learnedN > 0 || e.known.length > 0) && (
+  const learned = (learnedN > 0 || e.known.length > 0 || e.resolved.length > 0) && (
     <Row
       level="learned"
       label="学会"
       summary={
         <span>
-          {[learnedN > 0 && `学会 ${learnedN} 个知识点`, e.known.length > 0 && `${e.known.length} 节标为已掌握，无需编写`].filter(Boolean).join('；')}。
+          {[
+            learnedN > 0 && `学会 ${learnedN} 个知识点`,
+            e.known.length > 0 && `${e.known.length} 节标为已掌握，无需编写`,
+            e.resolved.length > 0 && `解决 ${e.resolved.length} 个提问`,
+          ]
+            .filter(Boolean)
+            .join('；')}
+          。
         </span>
       }
     >
@@ -396,6 +511,18 @@ function Day({ e }) {
         </ul>
       )}
       {e.known.length > 0 && <SectionLinks groups={groupBy(e.known)} />}
+      {e.resolved.length > 0 && (
+        <div className="lod-fp-group">
+          <span className="lod-fp-sub">解决的提问</span>
+          <ul className="lod-fp-qs">
+            {e.resolved.map((t) => (
+              <li key={t.key}>
+                <span className="lod-fp-qtext">{t.q}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Row>
   )
   return (
@@ -408,7 +535,7 @@ function Day({ e }) {
         <ul className="lod-fp-goals">
           {e.goals.map((g, k) => (
             <li key={k}>
-              <span className="lod-fp-sub">学习目标</span>
+              <span className={`lod-fp-sub${g.kind === 'bulk' ? ' is-bulk' : ''}`}>{g.kind === 'bulk' ? '批量编写' : '学习目标'}</span>
               <span>{g.text}</span>
               <CourseName course={g.course} />
             </li>
@@ -452,6 +579,7 @@ export function FootprintPage() {
   const today = dayKey(new Date())
   const entries = useMemo(() => journal(content.courses, progress, today), [progress, today])
   const t = totals(content.courses, progress, today)
+  const tracks = useMemo(() => questionTracks(content.courses, progress, today), [progress, today])
   return (
     <div className="lod-page lod-footprint">
       <ProgressTabs current="footprint" />
@@ -468,6 +596,7 @@ export function FootprintPage() {
         <p className="lod-empty">暂无学习足迹。在 Claude Code 中提出第一个问题后，新增、编写与学会的进展将记录在此处。</p>
       ) : (
         <>
+          <QuestionTracks tracks={tracks} />
           <MapPanel entries={entries} progress={progress} today={today} />
           <section className="lod-fp-journal" aria-labelledby="lod-fp-jt">
             <h2 id="lod-fp-jt">学习日志</h2>

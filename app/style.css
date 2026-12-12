@@ -1368,7 +1368,7 @@ mjx-assistive-mml[display='block'] { width: 100% !important; }
   :root.dark { --accent: var(--course); }
   body { background: #fff; color: #000; }
   .lod-top, .lod-subbar, .lod-sidebar, .lod-aside, .lod-backdrop, .lod-band, .lod-kp-rail, .lod-subbar-kp, .lod-rev-notice,
-  .lod-rev-panel, .lod-rev-old, .lod-pager, .lod-toast, .lod-tip, .lod-menu, .lod-settings, .lod-demo iframe, .lod-viewer, .lod-scan-row, .lod-known-btn, .lod-fp-controls, .lod-fp-more, .lod-ptabs { display: none !important; }
+  .lod-rev-panel, .lod-rev-old, .lod-pager, .lod-toast, .lod-tip, .lod-menu, .lod-settings, .lod-demo iframe, .lod-viewer, .lod-scan-row, .lod-known-btn, .lod-fp-controls, .lod-fp-more, .lod-qt-btn, .lod-ptabs { display: none !important; }
   .lod-body { display: block; }
   .lod-main { padding: 0; }
   .lod-page { max-width: none; }
@@ -1472,6 +1472,40 @@ mjx-assistive-mml[display='block'] { width: 100% !important; }
 .lod-fp-qs li { display: grid; gap: 1px; }
 .lod-fp-qtext { color: var(--ink); overflow-wrap: anywhere; }
 .lod-fp-qwhere { font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.lod-fp-sub.is-bulk { color: var(--ink-2); font-style: normal; }
+
+/* 提问追踪：每个提问一条，左侧短条的亮度与全站三级亮度一致（未开始最暗、学习中较亮、已解决最亮） */
+.lod-qt { margin: 0 0 28px; }
+.lod-qt h2 { font-size: 19px; font-weight: 700; margin: 0 0 6px; }
+.lod-qt-sum { margin: 0 0 10px; font-size: 14px; color: var(--ink-2); }
+.lod-qt-list { list-style: none; margin: 0; padding: 0; }
+.lod-qt-item { display: grid; grid-template-columns: 14px minmax(0, 1fr); column-gap: 12px; padding: 14px 0; border-top: 1px solid var(--rule-soft); }
+.lod-qt-mark { width: 14px; height: 6px; border-radius: 1px; background: var(--ink); margin-top: calc((1.6em - 6px) / 2); opacity: 0.18; }
+.lod-qt-item.is-learning .lod-qt-mark { opacity: 0.55; }
+.lod-qt-item.is-resolved .lod-qt-mark { opacity: 1; background: var(--learned); }
+.lod-qt-body { min-width: 0; }
+.lod-qt-q { margin: 0; font-size: 16px; line-height: 1.6; font-weight: 600; overflow-wrap: anywhere; }
+.lod-qt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; font-size: 13.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.lod-qt-state { font-size: 12px; padding: 0 6px; border-radius: 3px; background: var(--panel); color: var(--ink-2); white-space: nowrap; }
+.lod-qt-item.is-learning .lod-qt-state { background: var(--learning-soft); color: var(--learning); }
+.lod-qt-item.is-resolved .lod-qt-state { background: var(--learned-soft); color: var(--learned); }
+.lod-btn.lod-qt-btn { padding: 1px 10px; font-size: 13px; }
+.lod-qt-go { color: var(--accent); overflow-wrap: anywhere; }
+.lod-qt-path { margin: 10px 0 0; padding: 0 0 0 1.6em; display: grid; gap: 4px; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.lod-qt-path li { padding-left: 2px; }
+.lod-qt-path li::marker { color: var(--ink-2); font-size: 13px; }
+.lod-qt-path li > * { margin-right: 10px; }
+.lod-qt-path a { color: var(--ink); overflow-wrap: anywhere; }
+.lod-qt-path .lod-fp-cref { font-size: 12.5px; font-weight: 400; }
+.lod-qt-role { font-size: 12px; padding: 0 6px; border-radius: 3px; background: var(--panel); color: var(--ink-2); white-space: nowrap; }
+.lod-qt-role.is-answer { background: var(--learning-soft); color: var(--learning); }
+.lod-qt-frac { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.lod-qt-frac.is-done { color: var(--learned); }
+.lod-qt-path li.is-done a { color: var(--ink-2); }
+.lod-qt-toggle { margin: 10px 0 0 26px; }
+.lod-qt-list.is-compact .lod-qt-item { padding: 10px 0; }
+.lod-qt-list.is-compact .lod-qt-q { font-size: 15px; }
+.lod-qt-all { margin: 10px 0 0; font-size: 14px; }
 
 @media (max-width: 640px) {
   .lod-fp-courses { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px 16px; }

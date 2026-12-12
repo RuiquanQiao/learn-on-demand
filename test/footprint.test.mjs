@@ -5,8 +5,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { gitTimeline } from '../lib/timeline.mjs'
-import { journal, snapshot, totals, dayRange, replayFrames, courseStartAt } from '../lib/footprint.mjs'
-import { dayKey, emptyProgress, setStatus, sectionKey, pointKey, sectionLevel, levelTotals, parseProgress, STATUSES, POINT_STATUSES } from '../lib/progress.mjs'
+import { journal, snapshot, totals, dayRange, replayFrames, courseStartAt, questionTracks } from '../lib/footprint.mjs'
+import { dayKey, emptyProgress, setStatus, sectionKey, pointKey, questionKey, sectionLevel, levelTotals, parseProgress, STATUSES, POINT_STATUSES } from '../lib/progress.mjs'
 import { loadCourses } from '../lib/courses.mjs'
 
 function tmpDir() {
@@ -199,7 +199,7 @@ test('课程 index.md 的学习目标（goals）被读出；节的提问记录�
   fs.mkdirSync(ch, { recursive: true })
   fs.writeFileSync(path.join(dir, 'c', 'index.md'), "---\ntitle: 课\ngoals:\n  - date: 2026-12-09\n    text: 为面试学习 LangGraph\n---\n")
   fs.writeFileSync(path.join(ch, 'a.md'), "---\ntitle: 甲\nstatus: written\nquestions:\n  - date: 2026-12-09\n    q: 是什么\n---\n\n## 一 {#one}\n\n正文\n")
-  assert.deepEqual(loadCourses(dir)[0].goals, [{ date: '2026-12-09', text: '为面试学习 LangGraph' }])
+  assert.deepEqual(loadCourses(dir)[0].goals, [{ date: '2026-12-09', text: '为面试学习 LangGraph', kind: 'goal' }])
   const { buildContent } = await import('../lib/content.mjs')
   const s = buildContent(dir, { history: () => [], timeline: () => new Map() }).courses[0].chapters[0].sections[0]
   assert.equal(s.questions[0].kind, 'question')
@@ -207,15 +207,98 @@ test('课程 index.md 的学习目标（goals）被读出；节的提问记录�
   assert.equal(s.added, null)
 })
 
-test('lod check：questions.kind 只能是 goal 或 question；goals 条目需要 date 与 text', async () => {
+test('lod check：questions.kind 只能是 question、goal 或 bulk，role 只能是 answer 或 prerequisite；goals 条目需要 date 与 text', async () => {
   const { checkCourses } = await import('../lib/check.mjs')
   const dir = tmpDir()
   const ch = path.join(dir, 'c', 'ch')
   fs.mkdirSync(ch, { recursive: true })
   fs.writeFileSync(path.join(dir, 'c', 'index.md'), '---\ntitle: 课\ngoals:\n  - text: 缺日期\n---\n')
   fs.writeFileSync(path.join(ch, 'index.md'), '---\ntitle: 章\norder: 10\n---\n')
-  fs.writeFileSync(path.join(ch, 'a.md'), '---\ntitle: 甲\norder: 10\nstatus: stub\nquestions:\n  - date: 2026-12-09\n    q: 问\n    kind: plan\n---\n')
+  fs.writeFileSync(path.join(ch, 'a.md'), '---\ntitle: 甲\norder: 10\nstatus: stub\nquestions:\n  - date: 2026-12-09\n    q: 问\n    kind: plan\n    role: hint\n  - date: 2026-12-09\n    q: 问二\n    kind: bulk\n  - date: 2026-12-09\n    q: 问三\n    kind: question\n    role: prerequisite\n---\n')
   const { problems } = checkCourses(dir)
-  assert.ok(problems.some((p) => /questions\.kind 只能是 goal/.test(p)), problems.join('\n'))
+  assert.equal(problems.filter((p) => /questions\.kind 只能是/.test(p)).length, 1, problems.join('\n'))
+  assert.equal(problems.filter((p) => /questions\.role 只能是/.test(p)).length, 1, problems.join('\n'))
   assert.ok(problems.some((p) => /goals 条目需要 date 与 text/.test(p)), problems.join('\n'))
+})
+
+test('journal：编写的来由分三类，由提问引出 > 按学习目标 > 批量编写；批量编写不算提问，也不算学习目标', () => {
+  const courses = sample()
+  const [, , c, d] = courses[0].chapters[0].sections
+  const bulk = { date: '2026-12-02', q: '为了用掉额度，把没写的都写出来', kind: 'bulk' }
+  Object.assign(c, { status: 'written', written: '2026-12-02T04:00:00Z', questions: [bulk] })
+  Object.assign(d, { status: 'written', written: '2026-12-02T05:00:00Z', questions: [bulk, { date: '2026-12-02', q: '为什么会死锁？', kind: 'question' }] })
+  courses[1].goals = [{ date: '2026-12-02', text: '为用满额度批量新开课程', kind: 'bulk' }]
+  const day = journal(courses, emptyProgress(), D2).find((x) => x.day === D2)
+  assert.equal(day.byBulk, 1, '只有批量记录的节为批量编写')
+  assert.equal(day.byQuestion, 2, '同一天既批量又被提问的节算由提问引出')
+  assert.equal(day.byGoal, 0)
+  assert.equal(day.questions.length, 1, '批量编写不算提问')
+  assert.equal(day.goals[0].kind, 'bulk')
+  assert.deepEqual(day.written.flatMap((g) => g.items.map((x) => [x.section.slug, x.kind])), [['b', 'question'], ['c', 'bulk'], ['d', 'question']])
+})
+
+/** 一个提问引出三节：c2 的 e 为前置知识（未编写），c1 的 b 为前置知识，c1 的 a 为解答 */
+function asked() {
+  const courses = sample()
+  const [a, b] = courses[0].chapters[0].sections
+  const [e] = courses[1].chapters[0].sections
+  const q = { date: '2026-12-02', q: '为什么 r = 1 就在一条直线上？', kind: 'question' }
+  a.questions = [{ ...q }]
+  b.questions = [{ ...q, role: 'prerequisite' }]
+  e.questions = [{ ...q, role: 'prerequisite' }]
+  return courses
+}
+
+test('questionTracks：同一提问的各节归为一条，先前置知识后解答；未学任何知识点时为未开始', () => {
+  const [t, ...rest] = questionTracks(asked(), emptyProgress(), '2026-12-05')
+  assert.equal(rest.length, 0, 'b 原有的提问已被替换')
+  assert.equal(t.q, '为什么 r = 1 就在一条直线上？')
+  assert.equal(t.key, questionKey('2026-12-02', t.q))
+  assert.deepEqual(t.places.map((p) => [p.section.slug, p.role]), [['b', 'prerequisite'], ['e', 'prerequisite'], ['a', 'answer']])
+  assert.equal(t.status, 'open')
+  assert.equal(t.days, 3)
+  assert.deepEqual([t.learned, t.total], [0, 3])
+})
+
+test('questionTracks：学了一部分为学习中；各节知识点全部学会（未编写的节标为已掌握）后自动解决，记下解决的日子', () => {
+  const courses = asked()
+  let p = setStatus(emptyProgress(), pointKey('c1', 'p3'), 'learned', new Date('2026-12-03T08:00:00Z'))
+  let t = questionTracks(courses, p, '2026-12-05').find((x) => x.q.startsWith('为什么 r'))
+  assert.equal(t.status, 'learning')
+  assert.deepEqual([t.learned, t.total], [1, 3])
+  p = setStatus(p, pointKey('c1', 'p1'), 'learning', new Date('2026-12-03T09:00:00Z'))
+  assert.equal(questionTracks(courses, setStatus(emptyProgress(), pointKey('c1', 'p1'), 'learning'), '2026-12-05')[0].status, 'learning', '只有学习中的知识点也算学习中')
+  p = setStatus(p, pointKey('c1', 'p1'), 'learned', new Date('2026-12-04T08:00:00Z'))
+  p = setStatus(p, pointKey('c1', 'p2'), 'learned', new Date('2026-12-04T09:00:00Z'))
+  t = questionTracks(courses, p, '2026-12-05').find((x) => x.q.startsWith('为什么 r'))
+  assert.equal(t.status, 'learning', '前置知识 e 尚未编写也未标为已掌握')
+  p = setStatus(p, courses[1].chapters[0].sections[0].key, 'known', new Date('2026-12-05T01:00:00Z'))
+  t = questionTracks(courses, p, '2026-12-05').find((x) => x.q.startsWith('为什么 r'))
+  assert.equal(t.status, 'resolved')
+  assert.equal(t.auto, true)
+  assert.equal(t.resolvedOn, dayKey('2026-12-05T01:00:00Z'))
+  const day = journal(courses, p, '2026-12-05').find((x) => x.day === t.resolvedOn)
+  assert.deepEqual(day.resolved.map((x) => x.q), [t.q], '学习日志在解决的那天记一条')
+})
+
+test('questionTracks：可手动标为已解决与撤销；未解决的排在前面、问得早的在前；记录可导入', () => {
+  const courses = asked()
+  const key = questionKey('2026-12-02', '为什么 r = 1 就在一条直线上？')
+  let p = setStatus(emptyProgress(), key, 'resolved', new Date('2026-12-04T08:00:00Z'))
+  courses[0].chapters[0].sections[2].questions = [{ date: '2026-12-03', q: '另一个提问', kind: 'question' }]
+  let list = questionTracks(courses, p, '2026-12-05')
+  assert.deepEqual(list.map((x) => x.status), ['open', 'resolved'])
+  assert.equal(list[1].manual, true)
+  assert.equal(list[1].resolvedOn, dayKey('2026-12-04T08:00:00Z'))
+  p = setStatus(p, questionKey('2026-12-01', '更早的提问'), null)
+  courses[0].chapters[0].sections[3].questions = [{ date: '2026-12-01', q: '更早的提问', kind: 'question' }]
+  assert.deepEqual(questionTracks(courses, p, '2026-12-05').map((x) => x.q), ['更早的提问', '另一个提问', '为什么 r = 1 就在一条直线上？'])
+  assert.equal(parseProgress(JSON.stringify(p)).points[key].s, 'resolved')
+  p = setStatus(p, key, null)
+  list = questionTracks(courses, p, '2026-12-05')
+  assert.ok(list.every((x) => x.status === 'open'))
+  // 两个提问同一天：原文不同即为不同的提问；键与原话一一对应
+  assert.notEqual(questionKey('2026-12-02', '甲'), questionKey('2026-12-02', '乙'))
+  assert.equal(questionKey('2026-12-02', '甲'), questionKey('2026-12-02', '甲'))
+  assert.deepEqual(questionTracks([], emptyProgress()), [], '没有课程时为空')
 })

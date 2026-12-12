@@ -238,3 +238,74 @@ test('窄屏：顶栏只留「学习概况」，学习概况与学习足迹页�
   await page.waitForSelector('.lod-stats')
   await page.close()
 })
+
+/** 提问追踪中原话以 prefix 开头的那一条 */
+const item = (page, prefix) =>
+  page.$$eval(
+    '.lod-qt-item',
+    (els, p) => {
+      const el = els.find((e) => e.querySelector('.lod-qt-q').textContent.startsWith(p))
+      return el && { cls: el.className, text: el.innerText, roles: [...el.querySelectorAll('.lod-qt-role')].map((r) => r.textContent), links: [...el.querySelectorAll('.lod-qt-path a')].map((a) => a.getAttribute('href')), btn: el.querySelector('.lod-qt-btn')?.textContent }
+    },
+    prefix,
+  )
+
+test('提问追踪：每个提问列出引出的各节（先前置知识，后解答）与学习进度；可标为已解决、撤销', async () => {
+  const { page, errors } = await open('#/footprint')
+  await page.waitForSelector('.lod-qt-item')
+  // 提问追踪在版图之前
+  assert.ok(await page.evaluate(() => document.querySelector('.lod-qt').compareDocumentPosition(document.querySelector('.lod-fp-map')) & Node.DOCUMENT_POSITION_FOLLOWING))
+  const vpn = await item(page, 'VPN 是什么')
+  assert.match(vpn.cls, /is-learning/)
+  assert.match(vpn.text, /学习中/)
+  assert.match(vpn.text, /已学会 1\/5 个知识点/)
+  assert.deepEqual(vpn.roles, ['解答'])
+  assert.deepEqual(vpn.links, ['#/computer-networks/security/ipsec-vpn'])
+  const tun = await item(page, '隧道模式')
+  assert.match(tun.cls, /is-open|is-learning/)
+  assert.deepEqual(tun.roles, ['前置知识', '解答'])
+  assert.deepEqual(tun.links, ['#/computer-networks/security/cryptography', '#/computer-networks/security/ipsec-vpn'])
+  assert.match(tun.text, /未编写/)
+
+  // 标为已解决：移入「已解决的提问」，学习日志当天记一笔
+  await page.evaluate(() => [...document.querySelectorAll('.lod-qt-item')].find((e) => e.textContent.includes('VPN 是什么')).querySelector('.lod-qt-btn').click())
+  await until(page, () => ![...document.querySelectorAll('.lod-qt-item')].some((e) => e.textContent.includes('VPN 是什么')))
+  assert.match(await page.$eval('.lod-qt-sum', (e) => e.textContent), /未解决 1 个，已解决 1 个/)
+  await page.click('.lod-qt-toggle')
+  await until(page, () => document.querySelector('#lod-qt-done .lod-qt-item.is-resolved'))
+  assert.equal((await item(page, 'VPN 是什么')).btn, '撤销已解决')
+  assert.match(await page.$eval('.lod-fp-entry', (e) => e.innerText), /解决 1 个提问/)
+  const saved = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('lod-progress')).points).filter((p) => p.s === 'resolved').length)
+  assert.equal(saved, 1, '保存在学习记录中，可随备份导出')
+  await page.evaluate(() => document.querySelector('#lod-qt-done .lod-qt-btn').click())
+  await until(page, () => !document.querySelector('.lod-qt-toggle'))
+  assert.match((await item(page, 'VPN 是什么')).text, /学习中/)
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('提问追踪：学习概况页列出待解决的提问与继续学习的节；窄屏下超长提问不横向溢出', async () => {
+  const { page, errors } = await open('#/progress')
+  const titles = await page.$$eval('.lod-psec h2', (hs) => hs.map((h) => h.textContent))
+  assert.ok(titles.includes('待解决的提问'), titles.join('、'))
+  const go = await page.$$eval('.lod-qt-go', (as) => as.map((a) => a.getAttribute('href')))
+  assert.ok(go.includes('#/computer-networks/security/cryptography'), '先从前置知识开始')
+  assert.equal(await page.$$eval('.lod-qt-btn', (b) => b.length), 0, '概况页只列出，不在此处标记')
+  await page.close()
+  for (const opts of [{ width: 375, height: 760 }, { width: 320, height: 640, dark: true }]) {
+    for (const hash of ['#/footprint', '#/progress']) {
+      const { page: p, errors: e } = await open(hash, opts)
+      await p.waitForSelector('.lod-qt-item')
+      await p.evaluate(() => document.querySelector('.lod-qt-item').scrollIntoView({ block: 'center' }))
+      const over = await p.evaluate(() => {
+        const w = document.documentElement.clientWidth
+        return [...document.querySelectorAll('.lod-qt-item, .lod-qt-item *')].filter((el) => el.getBoundingClientRect().right > w + 1).map((el) => el.className || el.tagName)
+      })
+      assert.deepEqual(over, [], `${hash} 宽 ${opts.width}`)
+      assert.ok((await p.evaluate(() => document.documentElement.scrollWidth)) <= opts.width, `${hash} 宽 ${opts.width} 横向滚动`)
+      assert.deepEqual(e, [])
+      await p.close()
+    }
+  }
+  assert.deepEqual(errors, [])
+})
