@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# 连续推送时只构建最新的一次：新的推送到来时取消还在进行的构建与发布
+concurrency:
+  group: pages-build
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,6 +21,12 @@ jobs:
         with:
           # 取完整历史：网页上的修订标记要从 Git 中读出各节以往的版本
           fetch-depth: 0
+      # 构建缓存（各节渲染结果、修订比较、字体裁剪）：没改的节不再重新计算，见 learn-on-demand 的 lib/cache.mjs
+      - uses: actions/cache@v6
+        with:
+          path: .git/lod-cache
+          key: lod-cache-${{ github.sha }}
+          restore-keys: lod-cache-
       - uses: actions/setup-node@v7
         with:
           node-version: 22

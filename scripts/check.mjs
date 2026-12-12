@@ -3,9 +3,11 @@ import { checkCourses } from '../lib/check.mjs'
 import { requireDataDir, dataPaths } from '../lib/data-dir.mjs'
 import { skillCopyWarning } from '../lib/skill.mjs'
 import { lockfileWarning } from '../lib/local-sync.mjs'
+import { openCache, cacheRoot } from '../lib/cache.mjs'
 
 const dir = requireDataDir()
-const { courses, problems } = checkCourses(dataPaths(dir).courses)
+const cache = process.env.LOD_NO_CACHE ? null : openCache(cacheRoot(dir))
+const { courses, problems } = checkCourses(dataPaths(dir).courses, { cache })
 // skill 副本过期只提醒，不算检查失败：课程内容本身没有问题
 const warning = [skillCopyWarning(dir), lockfileWarning(dir)].filter(Boolean).join('\n')
 const sections = courses.reduce((n, c) => n + c.stats.total, 0)

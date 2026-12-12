@@ -13,6 +13,7 @@ import { FONT_SETS, buildFontScript } from './lib/fonts.mjs'
 import { requireDataDir, readDataConfig, dataPaths } from './lib/data-dir.mjs'
 import { setSite } from './lib/export.mjs'
 import { splitContent } from './lib/split.mjs'
+import { openCache, cacheRoot } from './lib/cache.mjs'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
 // 课程等学习数据在独立的数据目录中（见 lib/data-dir.mjs），产物也写回数据目录
@@ -23,9 +24,11 @@ const coursesDir = data.courses
 const VIRTUAL = 'virtual:lod-content'
 const RESOLVED = '\0' + VIRTUAL
 
-// 课程内容每次构建只读一遍（要读 Git 历史，数据多时较慢）；开发时课程文件变化后清空重读
+// 构建缓存（lib/cache.mjs）：没改的节不再渲染、不再比较修订，字体用到的字没变就不再裁剪。LOD_NO_CACHE=1 时不用缓存。
+const cache = process.env.LOD_NO_CACHE ? null : openCache(cacheRoot(data.dir))
+// 课程内容每次构建只读一遍；开发时课程文件变化后清空重读
 let built = null
-const content = () => (built ||= buildContent(coursesDir))
+const content = () => (built ||= buildContent(coursesDir, { cache }))
 const split = () => (content().split ||= splitContent({ ...content(), site }))
 
 /**
@@ -48,6 +51,10 @@ function lodContent() {
     },
     generateBundle() {
       for (const { name, source } of split().files) this.emitFile({ type: 'asset', fileName: name, source })
+    },
+    closeBundle() {
+      // 删去被改写的节留下的旧缓存
+      cache?.prune()
     },
     configureServer(server) {
       server.watcher.add(coursesDir)
@@ -89,24 +96,24 @@ function allText() {
 
 /** 每套字体生成 fonts/<key>.js，只含网页用到的字；网页选用某套字体时才加载对应文件。 */
 function lodFonts() {
-  const cache = new Map()
+  const fontJs = new Map()
   return {
     name: 'lod-fonts',
     async generateBundle() {
       const text = allText()
       for (const key of Object.keys(FONT_SETS)) {
-        const { js } = await buildFontScript(key, text)
+        const { js } = await buildFontScript(key, text, cache)
         this.emitFile({ type: 'asset', fileName: `fonts/${key}.js`, source: js })
       }
     },
     configureServer(server) {
-      server.watcher.on('change', () => cache.clear())
+      server.watcher.on('change', () => fontJs.clear())
       server.middlewares.use(async (req, res, next) => {
         const m = /^\/fonts\/(\w+)\.js$/.exec(req.url || '')
         if (!m || !FONT_SETS[m[1]]) return next()
-        if (!cache.has(m[1])) cache.set(m[1], (await buildFontScript(m[1], allText())).js)
+        if (!fontJs.has(m[1])) fontJs.set(m[1], (await buildFontScript(m[1], allText(), cache)).js)
         res.setHeader('Content-Type', 'text/javascript; charset=utf-8')
-        res.end(cache.get(m[1]))
+        res.end(fontJs.get(m[1]))
       })
     },
   }
