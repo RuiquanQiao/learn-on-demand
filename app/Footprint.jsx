@@ -297,7 +297,7 @@ export function QuestionPath({ places, label }) {
   )
 }
 
-/** 提问原话：超过两行时只显示前两行，可展开全文（一条消息可能很长，记录的是完整原话） */
+/** 提问原话：超过两行时只显示前两行，可展开全文（读者的问题可能很长） */
 export function QuestionText({ text, className = '', as: Tag = 'p' }) {
   const ref = useRef(null)
   const [open, setOpen] = useState(false)

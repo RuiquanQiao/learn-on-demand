@@ -128,7 +128,7 @@ test('lod check：问题页的文件名、q、date、title、知识点 ID 与链
   assert.equal(has(/^questions: 课程不能以「questions」为名/), 1, problems.join('\n'))
 })
 
-test('lod check：一条消息只记一个提问——同日的 q 截取原话、带省略号或只差标点时报告；不同日、互不包含的提问不报告', async () => {
+test('lod check：一件事只记一个 q——同日的 q 截取原话、带省略号或只差标点时报告；不同日、互不包含的提问不报告', async () => {
   const { questionTextProblems } = await import('../lib/check.mjs')
   const full = '来个教材吧，我想要知道各个英雄的特性。上哪儿去看官方文档？然后还有哪些社区里面的分享？'
   const r = (where, q, date = '2026-12-13') => ({ where, date, q })
