@@ -80,6 +80,26 @@ test('课程墙 → 课程目录 → 节，浏览器后退可返回', async () =
   await page.close()
 })
 
+test('目录：标题折行时，编号对齐首行，点线与状态对齐末行', async () => {
+  const { page } = await open('#/computer-networks', { width: 420, height: 900 })
+  await page.waitForSelector('.lod-toc-row')
+  const r = await page.$$eval('.lod-toc-row:not(.is-chapter)', (rows) => {
+    const row = rows.find((x) => x.querySelector('.lod-toc-text').getBoundingClientRect().height > 40)
+    if (!row) return null
+    const box = (s) => {
+      const b = row.querySelector(s).getBoundingClientRect()
+      return { top: Math.round(b.top), bottom: Math.round(b.bottom) }
+    }
+    return { num: box('.lod-toc-num'), text: box('.lod-toc-text'), right: box('.lod-toc-right'), leader: box('.lod-toc-leader') }
+  })
+  assert.ok(r, '窄屏下应有折行的目录标题')
+  const info = JSON.stringify(r)
+  assert.ok(Math.abs(r.num.top - r.text.top) < 6, `编号对齐首行：${info}`)
+  assert.ok(Math.abs(r.right.bottom - r.text.bottom) < 6, `状态对齐末行：${info}`)
+  assert.ok(r.leader.bottom <= r.text.bottom && r.leader.bottom > r.text.bottom - 14, `点线位于末行：${info}`)
+  await page.close()
+})
+
 test('侧栏：当前节高亮，所在章展开，其他章可折叠与展开', async () => {
   const { page } = await open(VPN)
   assert.match(await page.$eval('.lod-sb-link.is-active', (a) => a.getAttribute('href')), /ipsec-vpn$/)

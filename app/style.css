@@ -577,7 +577,8 @@ kbd {
 .lod-toc-row:hover .lod-toc-text { color: var(--link); }
 .lod-toc-num { flex: none; min-width: 2.4em; font-variant-numeric: tabular-nums; }
 .lod-toc-row:not(.is-chapter) .lod-toc-num { margin-left: 1.5em; }
-.lod-toc-text { min-width: 0; }
+/* 标题折行时按排版惯例：编号对齐首行，点线与状态（页码位）对齐末行 */
+.lod-toc-text { min-width: 0; align-self: last baseline; }
 .lod-toc-leader {
   flex: 1;
   min-width: 2em;
@@ -589,7 +590,7 @@ kbd {
   background-repeat: repeat-x;
   background-position: left bottom;
 }
-.lod-toc-right { flex: none; font-family: var(--serif); font-weight: 400; font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.lod-toc-right { flex: none; align-self: last baseline; font-family: var(--serif); font-weight: 400; font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .lod-toc-row.is-chapter { font-family: var(--head); font-weight: 700; padding: 6px 0 4px; }
 .lod-toc-row.is-chapter .lod-toc-leader { visibility: hidden; }
 .lod-toc-row.is-stub .lod-toc-num, .lod-toc-row.is-stub .lod-toc-text { color: var(--ink-2); }
