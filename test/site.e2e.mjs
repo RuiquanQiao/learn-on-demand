@@ -80,24 +80,41 @@ test('课程墙 → 课程目录 → 节，浏览器后退可返回', async () =
   await page.close()
 })
 
-test('目录：标题折行时，编号对齐首行，点线与状态对齐末行', async () => {
-  const { page } = await open('#/computer-networks', { width: 420, height: 900 })
-  await page.waitForSelector('.lod-toc-row')
-  const r = await page.$$eval('.lod-toc-row:not(.is-chapter)', (rows) => {
-    const row = rows.find((x) => x.querySelector('.lod-toc-text').getBoundingClientRect().height > 40)
-    if (!row) return null
-    const box = (s) => {
-      const b = row.querySelector(s).getBoundingClientRect()
-      return { top: Math.round(b.top), bottom: Math.round(b.bottom) }
+test('目录：编号对齐首行，点线紧接末行文字并延伸到状态前，状态对齐末行', async () => {
+  for (const width of [420, 1440]) {
+    const { page } = await open('#/computer-networks', { width, height: 900 })
+    await page.waitForSelector('.lod-toc-row')
+    const rows = await page.$$eval('.lod-toc-row:not(.is-chapter)', (rows) =>
+      rows.map((row) => {
+        const box = (s) => {
+          const { left, right, top, bottom, height } = row.querySelector(s).getBoundingClientRect()
+          return { left, right, top, bottom, height }
+        }
+        const text = row.querySelector('.lod-toc-text')
+        // 标题末行最后一个字的右端
+        const range = document.createRange()
+        range.selectNodeContents(text.firstChild)
+        const rects = [...range.getClientRects()]
+        const last = rects[rects.length - 1]
+        const leader = box('.lod-toc-leader')
+        const t = box('.lod-toc-text')
+        // 点线实际可见的部分：被标题区域裁去超出的部分
+        const shown = { left: leader.left, right: Math.min(leader.right, t.right), top: leader.top, bottom: leader.bottom }
+        return { name: text.textContent, wrapped: t.height > 40, num: box('.lod-toc-num').top, textTop: t.top, textBottom: t.bottom, lastRight: last.right, shown, right: box('.lod-toc-right') }
+      }),
+    )
+    if (width === 420) assert.ok(rows.some((r) => r.wrapped), '窄屏下应有折行的目录标题')
+    for (const r of rows) {
+      const info = `${width}px ${JSON.stringify(r)}`
+      assert.ok(Math.abs(r.num - r.textTop) < 6, `编号对齐首行：${info}`)
+      assert.ok(Math.abs(r.right.bottom - r.textBottom) < 6, `状态对齐末行：${info}`)
+      assert.ok(r.shown.left >= r.lastRight && r.shown.left - r.lastRight < 16, `点线紧接末行文字：${info}`)
+      assert.ok(r.shown.right <= r.right.left && r.right.left - r.shown.right < 16, `点线延伸到状态前：${info}`)
+      assert.ok(r.shown.right - r.shown.left >= 20, `点线至少有几个点：${info}`)
+      assert.ok(r.shown.bottom <= r.textBottom && r.shown.top >= r.textBottom - 30, `点线位于末行：${info}`)
     }
-    return { num: box('.lod-toc-num'), text: box('.lod-toc-text'), right: box('.lod-toc-right'), leader: box('.lod-toc-leader') }
-  })
-  assert.ok(r, '窄屏下应有折行的目录标题')
-  const info = JSON.stringify(r)
-  assert.ok(Math.abs(r.num.top - r.text.top) < 6, `编号对齐首行：${info}`)
-  assert.ok(Math.abs(r.right.bottom - r.text.bottom) < 6, `状态对齐末行：${info}`)
-  assert.ok(r.leader.bottom <= r.text.bottom && r.leader.bottom > r.text.bottom - 14, `点线位于末行：${info}`)
-  await page.close()
+    await page.close()
+  }
 })
 
 test('侧栏：当前节高亮，所在章展开，其他章可折叠与展开', async () => {

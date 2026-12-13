@@ -16,8 +16,11 @@ function TocRow({ to, num, text, right, muted, strong, done }) {
   return (
     <a className={`lod-toc-row${muted ? ' is-stub' : ''}${strong ? ' is-chapter' : ''}${done ? ' is-done' : ''}`} href={to}>
       <span className="lod-toc-num">{num}</span>
-      <span className="lod-toc-text">{text}</span>
-      <span className="lod-toc-leader" aria-hidden="true" />
+      <span className="lod-toc-text">
+        {text}
+        {/* 零宽锚点跟在末行最后一个字之后，点线从这里画到标题区域右端 */}
+        <span className="lod-toc-end" aria-hidden="true"><span className="lod-toc-leader" /></span>
+      </span>
       <span className="lod-toc-right">{right}</span>
     </a>
   )

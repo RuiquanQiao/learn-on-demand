@@ -578,13 +578,24 @@ kbd {
 .lod-toc-num { flex: none; min-width: 2.4em; font-variant-numeric: tabular-nums; }
 .lod-toc-row:not(.is-chapter) .lod-toc-num { margin-left: 1.5em; }
 /* 标题折行时按排版惯例：编号对齐首行，点线与状态（页码位）对齐末行 */
-.lod-toc-text { min-width: 0; align-self: last baseline; }
-.lod-toc-leader {
+.lod-toc-text {
   flex: 1;
-  min-width: 2em;
-  height: 1em;
-  align-self: flex-end;
-  margin-bottom: 0.3em;
+  min-width: 0;
+  align-self: last baseline;
+  /* 右侧留出至少几个点的位置；点线超出标题区域的部分裁去 */
+  padding-right: 2.2em;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+/* 点线像 LaTeX 目录一样从末行最后一个字之后开始，画到标题区域右端 */
+.lod-toc-end { position: relative; }
+.lod-toc-leader {
+  position: absolute;
+  left: 0.4em;
+  bottom: 0.15em;
+  width: 100vw;
+  height: 4px;
+  pointer-events: none;
   background-image: radial-gradient(circle, var(--ink-3) 0.8px, transparent 1.1px);
   background-size: 7px 4px;
   background-repeat: repeat-x;
