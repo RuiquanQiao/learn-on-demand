@@ -203,3 +203,16 @@ test('真实课程内容构建无失效链接', () => {
   assert.deepEqual(c.broken, [])
   assert.ok(Object.keys(c.pages).length > 0)
 })
+
+test('加粗以中文标点开头或结尾、外侧紧挨汉字时照常加粗（CommonMark 原规则在此失效），英文加粗不受影响', () => {
+  const html = renderSection(
+    '**回答思路：**先用一句话概括。\n\n只要求**“了解基本概念”**，企业预期新人。\n\n这是**重点**内容，and **bold** text.\n\n不应加粗：2 ** 3',
+    opts,
+  ).html
+  assert.match(html, /<strong>回答思路：<\/strong>先用/)
+  assert.match(html, /<strong>“了解基本概念”<\/strong>，/)
+  assert.match(html, /<strong>重点<\/strong>/)
+  assert.match(html, /<strong>bold<\/strong>/)
+  assert.doesNotMatch(html.replace('2 ** 3', ''), /\*\*/)
+  assert.match(html, /2 \*\* 3/)
+})
