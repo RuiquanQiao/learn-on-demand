@@ -128,6 +128,24 @@ test('lod check：问题页的文件名、q、date、title、知识点 ID 与链
   assert.equal(has(/^questions: 课程不能以「questions」为名/), 1, problems.join('\n'))
 })
 
+test('lod check：kind: bulk 的记录照抄提问原话时报告（无 kind 视为提问）；批量要求本身、互不相同的 q 不报告', async () => {
+  const { bulkCopyProblems } = await import('../lib/check.mjs')
+  const r = (where, q, kind) => ({ where, q, kind })
+  assert.deepEqual(bulkCopyProblems([]), [])
+  assert.deepEqual(bulkCopyProblems([r('a.md', 'VPN 是什么？', 'question'), r('a.md', '补写网络课尚未编写的节', 'bulk'), r('b.md', '补写网络课尚未编写的节', 'bulk'), r('c.md', '学 Agent 开发', 'goal')]), [])
+  const p = bulkCopyProblems([
+    r('a.md', 'NPM、NPX 其实我也不太懂。'), // 旧记录没有 kind，按提问处理
+    r('a.md', 'NPM、NPX 其实我也不太懂。', 'bulk'),
+    r('b.md', 'VPN 是什么？', 'question'),
+    r('c.md', 'VPN 是什么？', 'bulk'),
+    r('d.md', '学 Agent 开发', 'goal'),
+    r('d.md', '学 Agent 开发', 'bulk'), // 目标不是提问，不报告
+  ])
+  assert.equal(p.length, 2, p.join('\n'))
+  assert.match(p[0], /^a\.md: kind: bulk 的记录照抄了提问原话/)
+  assert.match(p[1], /^c\.md: /)
+})
+
 test('lod check：一件事只记一个 q——同日的 q 截取原话、带省略号或只差标点时报告；不同日、互不包含的提问不报告', async () => {
   const { questionTextProblems } = await import('../lib/check.mjs')
   const full = '来个教材吧，我想要知道各个英雄的特性。上哪儿去看官方文档？然后还有哪些社区里面的分享？'
