@@ -1,6 +1,7 @@
 // 路由放在网址的 # 之后（例如 #/computer-networks/security/ipsec-vpn#小标题），
 // 因此同一个 index.html 双击打开和放在线上都能用，不需要服务器配合。
 import { useEffect, useState } from 'react'
+import { renamedHash } from '../lib/formerly.mjs'
 
 function safeDecode(s) {
   try {
@@ -21,10 +22,19 @@ export function parseHash(hash) {
 
 export const href = (route, anchor) => `#/${route}${anchor ? '#' + anchor : ''}`
 
-export function useRoute() {
-  const [route, setRoute] = useState(() => parseHash(location.hash))
+/**
+ * 当前路由。former（旧课程名 → 新课程名，见 lib/formerly.mjs）：打开改名或合并前的旧网址时，
+ * 原地换成新课程名下的同一页面与小标题（替换当前历史记录，不多出一条「后退」记录）。
+ */
+export function useRoute(former) {
+  const read = () => {
+    const h = former && renamedHash(location.hash, former)
+    if (h) history.replaceState(history.state, '', h)
+    return parseHash(location.hash)
+  }
+  const [route, setRoute] = useState(read)
   useEffect(() => {
-    const on = () => setRoute(parseHash(location.hash))
+    const on = () => setRoute(read())
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])

@@ -348,6 +348,17 @@ kbd {
 .lod-sidebar .is-active { color: var(--link); }
 .lod-sb-link.is-active { border-left-color: var(--accent); background: var(--soft); }
 .lod-sidebar a:hover { text-decoration: none; color: var(--link); }
+/* 部名（章的 part）：一部的第一章之前，字号小于章名，下方由该章的分隔线隔开 */
+.lod-sb-part {
+  padding: 20px 0 7px;
+  font-family: var(--head);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.lod-sb-chapters > .lod-sb-part:first-child { padding-top: 0; }
 
 /* 本节目录（右侧） */
 .lod-aside {
@@ -606,6 +617,18 @@ kbd {
 .lod-toc-row.is-chapter .lod-toc-leader { visibility: hidden; }
 .lod-toc-row.is-stub .lod-toc-num, .lod-toc-row.is-stub .lod-toc-text { color: var(--ink-2); }
 .lod-toc-row.is-stub .lod-toc-right { color: var(--ink-3); }
+/* 部名：LaTeX 目录中的 \part 条目，前面多留空白、字号大于章名，下方一条细线；不编号、不带点线 */
+.lod-toc-part {
+  margin: 36px 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 0.8px solid var(--rule);
+  font-family: var(--head);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.lod-toc > .lod-toc-part:first-child { margin-top: 4px; }
 
 /* 章首页 */
 .lod-chapter-head { margin: 8px 0 32px; }

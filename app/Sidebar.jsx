@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { href } from './route.js'
 import { IconChevron } from './icons.jsx'
+import { startsPart } from '../lib/export.mjs'
 
 /** 课程目录。当前节所在的章和含已编写节的章默认展开，其余折叠；每章均可手动展开或折叠。 */
 export default function Sidebar({ course, activePath, open }) {
@@ -23,10 +24,16 @@ export default function Sidebar({ course, activePath, open }) {
         {course.title}
       </a>
       <ol className="lod-sb-chapters">
-        {course.chapters.map((ch) => {
+        {course.chapters.map((ch, i) => {
           const isOpen = !!expanded[ch.slug]
           const chRoute = `${course.slug}/${ch.slug}`
-          return (
+          return [
+            // 部名（章的 part）：这一部的第一章之前
+            startsPart(course.chapters, i) && (
+              <li key={`part-${ch.slug}`} className="lod-sb-part" lang={course.lang === 'en' ? 'en' : undefined}>
+                {ch.part}
+              </li>
+            ),
             <li key={ch.slug} className={`lod-sb-chapter${isOpen ? ' is-expanded' : ''}`}>
               <div className="lod-sb-chrow">
                 <a className={`lod-sb-chlink${activePath === chRoute ? ' is-active' : ''}`} href={href(chRoute)}>
@@ -62,8 +69,8 @@ export default function Sidebar({ course, activePath, open }) {
                   })}
                 </ol>
               )}
-            </li>
-          )
+            </li>,
+          ]
         })}
       </ol>
     </aside>

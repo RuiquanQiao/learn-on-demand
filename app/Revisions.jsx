@@ -3,14 +3,20 @@
 // 默认对比「上次阅读时的版本」：读者打开某节时记下当时的版本号，之后本节被修订，再次打开即标出改动，
 // 选择「标为已读」后不再提示。读者也可以在面板中选任一以往版本对比，或不标出修改。
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
-import { pageOf } from './content.js'
+import content, { pageOf } from './content.js'
+import { formerMap, renameRouteKeys } from '../lib/formerly.mjs'
 import { useDismiss } from './Popover.jsx'
 
 /* ---------- 状态：当前节的对比设置，顶栏、面板、正文共用 ---------- */
 const SEEN = 'lod-seen'
+// 课程改名或合并后，已读版本按旧课程名的路由记录的，改到新课程名下并写回（见 lib/formerly.mjs）
+const FORMER = formerMap(content.courses)
 function readSeen() {
   try {
-    return JSON.parse(localStorage.getItem(SEEN) || '{}') || {}
+    const seen = JSON.parse(localStorage.getItem(SEEN) || '{}') || {}
+    const renamed = renameRouteKeys(seen, FORMER)
+    if (renamed) localStorage.setItem(SEEN, JSON.stringify(renamed))
+    return renamed || seen
   } catch {
     return {}
   }

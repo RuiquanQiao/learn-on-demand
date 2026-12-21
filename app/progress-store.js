@@ -2,19 +2,29 @@
 // 日后加入多设备同步时只需替换本文件中的 read / write，界面与统计逻辑（lib/progress.mjs）不变。
 import { useSyncExternalStore } from 'react'
 import content from 'virtual:lod-content'
-import { emptyProgress, setStatus as apply, parseProgress, mergeProgress, migrateKeys, allPoints } from '../lib/progress.mjs'
+import { emptyProgress, setStatus as apply, parseProgress, mergeProgress, migrateKeys, renameCourseKeys, allPoints } from '../lib/progress.mjs'
+import { formerMap } from '../lib/formerly.mjs'
 
 const KEY = 'lod-progress'
 const listeners = new Set()
 let current = read()
+
+/**
+ * 读取或导入时改写旧的记录键；无需改动时返回 null。
+ * 先把改名或合并前的旧课程名换成新课程名（课程 index.md 的 formerly），再把旧版按标题锚点记录的键换成固定 ID。
+ */
+function migrate(p) {
+  const renamed = renameCourseKeys(p, formerMap(content.courses))
+  const migrated = migrateKeys(renamed || p, allPoints(content.courses))
+  return migrated || renamed
+}
 
 function read() {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return emptyProgress()
     const p = parseProgress(raw)
-    // 旧版本按标题锚点记录，读取时换成固定 ID 并写回
-    const migrated = migrateKeys(p, allPoints(content.courses))
+    const migrated = migrate(p)
     if (migrated) localStorage.setItem(KEY, JSON.stringify(migrated))
     return migrated || p
   } catch {
@@ -60,7 +70,7 @@ export function exportProgress() {
 /** 导入备份并与现有记录合并；返回合并后的记录，格式错误时抛出带中文说明的错误 */
 export async function importProgress(file) {
   const imported = parseProgress(await file.text())
-  const merged = mergeProgress(current, migrateKeys(imported, allPoints(content.courses)) || imported)
+  const merged = mergeProgress(current, migrate(imported) || imported)
   write(merged)
   return merged
 }

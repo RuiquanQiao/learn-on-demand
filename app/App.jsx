@@ -14,12 +14,16 @@ import { QuestionPage, QuestionLoading } from './QuestionPage.jsx'
 import { ShareButton } from './ShareMenu.jsx'
 import { TipLayer } from './Popover.jsx'
 import ImageViewer from './ImageViewer.jsx'
+import { formerMap } from '../lib/formerly.mjs'
 import { IconSearch, IconSun, IconMoon, IconMenu, IconType } from './icons.jsx'
 
 // 公式共用的字形轮廓，全站只定义一次；正文公式中用 <use href="#mjg-…"> 引用（见 lib/math.mjs）
 const GLYPH_DEFS = Object.entries(content.glyphs || {})
   .map(([id, d]) => `<path id="${id}" d="${d}" style="stroke-width: 3;"/>`)
   .join('')
+
+// 课程改名或合并前的旧课程名 → 现在的课程名（课程 index.md 的 formerly）
+const FORMER = formerMap(content.courses)
 
 function scrollToAnchor(anchor) {
   const el = anchor && document.getElementById(anchor)
@@ -28,7 +32,7 @@ function scrollToAnchor(anchor) {
 }
 
 export default function App() {
-  const route = useRoute()
+  const route = useRoute(FORMER)
   const page = resolve(content.courses, route.parts, content.questions)
   const [settings, update] = useSettings()
   const dark = useDark(settings.theme)

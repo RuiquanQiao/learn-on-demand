@@ -34,6 +34,13 @@
 - 每个二级小标题在 Markdown 行末写固定 ID（`## 标题 {#vpn-goals}`），学习记录键为「课程:ID」。改小标题文字、移动到别的节都不影响状态；ID 永不修改。`lod check` 要求已编写节的每个二级小标题都有 ID 且课内不重复。旧版按标题锚点记录的状态在浏览器中读取时自动迁移。
 - 记录目前保存在浏览器 localStorage（`app/progress-store.js`），可在学习概况页导出与导入；统计逻辑在 `lib/progress.mjs`。日后加入多设备同步时只替换 `app/progress-store.js` 的读写。
 
+## 分部与课程改名、合并
+
+- 分部：章 `index.md` 的 frontmatter 可写 `part`（自由文字，如 `part: "Part I · Methods"`）。连续几章 `part` 相同即为一部（`startsPart`，`lib/export.mjs`），课程首页目录（`app/Pages.jsx`，`.lod-toc-part`，仿 LaTeX 目录的 `\part` 条目）、侧栏（`app/Sidebar.jsx`，`.lod-sb-part`）与整门课程导出的 Markdown（部为二级标题，章、节各降一级）在每一部的第一章之前显示部名；章号跨部连续。`lod check` 报告同一部的各章不相邻。构建结果中只有写了 `part` 的章才有此字段，没有分部的课程构建出的课程内容与以往逐字节相同。
+- 改名与合并：课程 `index.md` 的 frontmatter 可写 `formerly: [旧课程名, ...]`（本课程以往用过或并入的课程名）。合并时章名、节名、知识点 ID 不变，只有课程名改变，所以网页按「旧课程名 → 新课程名」（`lib/formerly.mjs`）：打开 `#/旧课程名/…` 时原地换成新课程名的同一页面与小标题（`history.replaceState`，不多出历史记录，`app/route.js` 的 `useRoute`）；学习记录在读取与导入时先 `renameCourseKeys`（points 与 log 都改，新旧键冲突时取较晚的一条，提问键不变）再 `migrateKeys`，并写回；修订记录的已读版本 `lod-seen` 同样改写（`renameRouteKeys`）。
+- `lod check` 与构建（`buildContent` 的 `invalid`，vite 插件据此中止）报告：`formerly` 中的名称仍是现有课程目录、被两门课程认领、是保留名称（`questions`、`progress`、`footprint`）、是本课程自己或格式不对。指向旧课程名的站内链接仍报为失效链接，须改写正文。
+- 学习足迹与修订记录跟踪 `git mv`（`-M`），合并时先单独提交移动再改内容，测试见 `test/formerly.test.mjs`。网页测试 `test/parts.e2e.mjs` 另建数据目录 `.cache/parts-data`（示例数据加一门分部、带 `formerly` 的课程）单独构建。
+
 ## 问题页（综合解答）
 
 - 一个提问涉及几门课程或几节、而综合解答不属于任何一门课程时，agent 在数据目录的 `questions/<ID>.md`（与 `courses/` 并列）写问题页（`lib/questions.mjs`，知识管理中的结构笔记）：frontmatter 有 `q`（与各节提问记录逐字相同，据此对应）、`date`、`title`；正文直接回答，二级小标题是知识点（记录键 `questions:<ID>`，各问题页之间不重复）。课程名不得为 `questions`、`progress`、`footprint`。

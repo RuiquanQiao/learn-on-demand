@@ -7,6 +7,7 @@ import { RevisionNotice, RevisionMarks } from './Revisions.jsx'
 import { useProgress, setPointStatus } from './progress-store.js'
 import { statusOf, dayKey } from '../lib/progress.mjs'
 import { askedQuestions } from '../lib/footprint.mjs'
+import { startsPart } from '../lib/export.mjs'
 import content from 'virtual:lod-content'
 
 // 原问题 → 问题页：节末的提问记录中，有综合解答的提问给出入口
@@ -135,7 +136,13 @@ export function CourseHome({ course }) {
       </dl>
       <h2 className="lod-toc-title">目录</h2>
       <div className="lod-toc">
-        {course.chapters.map((ch) => (
+        {course.chapters.map((ch, i) => [
+          // 部名（章的 part）显示在这一部的第一章之前，像 LaTeX 目录中的 \part；章号跨部连续
+          startsPart(course.chapters, i) && (
+            <h3 key={`part-${ch.slug}`} className="lod-toc-part" lang={langOf(course)}>
+              {ch.part}
+            </h3>
+          ),
           <div key={ch.slug} className="lod-toc-group">
             <TocRow
               to={href(`${course.slug}/${ch.slug}`)}
@@ -147,8 +154,8 @@ export function CourseHome({ course }) {
             {ch.sections.map((s) => (
               <SectionRow key={s.slug} route={`${course.slug}/${ch.slug}/${s.slug}`} section={s} />
             ))}
-          </div>
-        ))}
+          </div>,
+        ])}
       </div>
     </article>
   )

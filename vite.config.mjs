@@ -43,7 +43,8 @@ function lodContent() {
     },
     load(id) {
       if (id !== RESOLVED) return
-      const { broken } = content()
+      const { broken, invalid } = content()
+      if (invalid.length) this.error('课程设置有误：\n' + invalid.join('\n'))
       if (broken.length) this.error('教科书中有失效的站内链接：\n' + broken.join('\n'))
       // 防止正文中的 </script> 截断内联脚本
       const json = JSON.stringify(split().main).replace(/<\/(script)/gi, '<\\/$1')

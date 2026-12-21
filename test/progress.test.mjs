@@ -13,6 +13,7 @@ import {
   mergeProgress,
   dayKey,
   migrateKeys,
+  renameCourseKeys,
   levelTotals,
   levelText,
 } from '../lib/progress.mjs'
@@ -184,4 +185,69 @@ test('整门课的进度按节计算：知识点增多时分母不变，只有�
   t = levelTotals('net', sections, p)
   assert.deepEqual([t.learnedSections, t.written, t.total], [0, 2, 4])
   assert.ok(Math.abs(t.learned - 2 / 3) < 1e-9)
+})
+
+// ---------- 课程改名与合并（formerly）：学习记录的键改到新课程名 ----------
+const MERGE = new Map([
+  ['job-search', 'job-guide'],
+  ['industry-landscape', 'job-guide'],
+])
+
+test('renameCourseKeys：知识点与整节的键改为新课程名，提问的键、其他课程的键不变；log 一并改写', () => {
+  let p = emptyProgress()
+  p = setStatus(p, 'job-search:fde-role', 'learned', at('2026-12-20T10:00:00Z'))
+  p = setStatus(p, 'industry-landscape:§banks/overview', 'known', at('2026-12-20T11:00:00Z'))
+  p = setStatus(p, '?2026-12-19|abc', 'resolved', at('2026-12-20T12:00:00Z'))
+  p = setStatus(p, 'net:a', 'learning', at('2026-12-20T13:00:00Z'))
+  // 课程名只是另一门课程的前缀时不改
+  p = setStatus(p, 'job-search-extra:x', 'learning', at('2026-12-20T14:00:00Z'))
+  const r = renameCourseKeys(p, MERGE)
+  assert.deepEqual(Object.keys(r.points).sort(), ['?2026-12-19|abc', 'job-guide:fde-role', 'job-guide:§banks/overview', 'job-search-extra:x', 'net:a'].sort())
+  assert.equal(r.points['job-guide:fde-role'].s, 'learned')
+  assert.deepEqual(
+    r.log.map((e) => e.k),
+    ['job-guide:fde-role', 'job-guide:§banks/overview', '?2026-12-19|abc', 'net:a', 'job-search-extra:x'],
+  )
+  // 不修改原记录
+  assert.ok(p.points['job-search:fde-role'])
+})
+
+test('renameCourseKeys：新旧两个键都有记录时保留时间较晚的一条，log 两条都保留', () => {
+  let p = emptyProgress()
+  p = setStatus(p, 'job-guide:fde-role', 'learning', at('2026-12-21T10:00:00Z'))
+  p = setStatus(p, 'job-search:fde-role', 'learned', at('2026-12-20T10:00:00Z'))
+  let r = renameCourseKeys(p, MERGE)
+  assert.deepEqual(r.points, { 'job-guide:fde-role': { s: 'learning', t: '2026-12-21T10:00:00.000Z' } })
+  assert.equal(r.log.length, 2)
+  assert.ok(r.log.every((e) => e.k === 'job-guide:fde-role'))
+  // 两门旧课程合并成一门，各有同名 ID：取较晚的
+  p = emptyProgress()
+  p = setStatus(p, 'job-search:overview', 'learning', at('2026-12-20T10:00:00Z'))
+  p = setStatus(p, 'industry-landscape:overview', 'shelved', at('2026-12-22T10:00:00Z'))
+  r = renameCourseKeys(p, MERGE)
+  assert.deepEqual(r.points, { 'job-guide:overview': { s: 'shelved', t: '2026-12-22T10:00:00.000Z' } })
+})
+
+test('renameCourseKeys：没有旧课程名的键、或没有 formerly 时返回 null；改写后再运行一次返回 null', () => {
+  let p = emptyProgress()
+  p = setStatus(p, 'net:a', 'learned')
+  assert.equal(renameCourseKeys(p, MERGE), null)
+  assert.equal(renameCourseKeys(p, new Map()), null)
+  assert.equal(renameCourseKeys(emptyProgress(), MERGE), null)
+  // 只在 log 中出现旧键（状态已清除）也要改写
+  p = setStatus(setStatus(emptyProgress(), 'job-search:a', 'learned'), 'job-search:a', null)
+  const r = renameCourseKeys(p, MERGE)
+  assert.deepEqual(r.points, {})
+  assert.deepEqual(r.log.map((e) => e.k), ['job-guide:a', 'job-guide:a'])
+  assert.equal(renameCourseKeys(r, MERGE), null)
+})
+
+test('renameCourseKeys 之后再 migrateKeys：旧版按标题锚点记录的旧课程键也能迁到固定 ID', () => {
+  const merged = [{ slug: 'job-guide', title: '求职', chapters: [{ slug: 'fde', sections: [{ slug: 'role', points: [{ id: 'fde-role', num: '1.1.1', text: '岗位', legacy: '岗位' }] }] }] }]
+  let p = emptyProgress()
+  p = setStatus(p, 'job-search/fde/role#岗位', 'learned', at('2026-12-20T10:00:00Z'))
+  const r = renameCourseKeys(p, MERGE)
+  assert.deepEqual(Object.keys(r.points), ['job-guide/fde/role#岗位'])
+  const m = migrateKeys(r, allPoints(merged))
+  assert.deepEqual(Object.keys(m.points), ['job-guide:fde-role'])
 })
