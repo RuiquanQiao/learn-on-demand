@@ -12,7 +12,7 @@ import { buildContent } from './lib/content.mjs'
 import { FONT_SETS, buildFontScript } from './lib/fonts.mjs'
 import { requireDataDir, readDataConfig, dataPaths } from './lib/data-dir.mjs'
 import { setSite } from './lib/export.mjs'
-import { splitContent } from './lib/split.mjs'
+import { inlineJson, splitContent } from './lib/split.mjs'
 import { openCache, cacheRoot } from './lib/cache.mjs'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
@@ -46,9 +46,7 @@ function lodContent() {
       const { broken, invalid } = content()
       if (invalid.length) this.error('课程设置有误：\n' + invalid.join('\n'))
       if (broken.length) this.error('教科书中有失效的站内链接：\n' + broken.join('\n'))
-      // 防止正文中的 </script> 截断内联脚本
-      const json = JSON.stringify(split().main).replace(/<\/(script)/gi, '<\\/$1')
-      return `export default ${json}`
+      return `export default ${inlineJson(split().main)}`
     },
     generateBundle() {
       for (const { name, source } of split().files) this.emitFile({ type: 'asset', fileName: name, source })

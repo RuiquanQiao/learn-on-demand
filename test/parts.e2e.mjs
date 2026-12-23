@@ -26,6 +26,7 @@ function makeData() {
     'interviews/rounds.md': '---\ntitle: 面试轮次\norder: 1\nstatus: stub\n---\n',
     'fde/index.md': `---\ntitle: 前沿部署工程师\norder: 3\npart: "${PARTS[1]}"\n---\n`,
     'fde/role.md': '---\ntitle: 岗位定义\norder: 1\nstatus: written\n---\n\n## 岗位定义 {#fde-role}\n\n前沿部署工程师驻在客户现场交付软件。\n\n## 与实施工程师的区别 {#fde-vs-impl}\n\n正文。\n',
+    'fde/markup.md': '---\ntitle: 标题中的特殊字符\norder: 2\nstatus: written\n---\n\n## Why "attack move" & kiting {#fde-quotes}\n\n正文。\n\n## 标签 `<script>` 与 `<!--` {#fde-tags}\n\n正文。\n',
     'banks/index.md': `---\ntitle: 银行\norder: 4\npart: "${LONG}"\n---\n`,
     'banks/overview.md': '---\ntitle: 概况\norder: 1\nstatus: stub\n---\n',
   }
@@ -120,6 +121,25 @@ test('课程目录与侧栏：每一部的第一章之前显示部名，章号�
     return { tocPart: px('.lod-toc-part'), tocChapter: px('.lod-toc-row.is-chapter'), sbPart: px('.lod-sb-part'), sbChapter: px('.lod-sb-chlink') }
   })
   assert.ok(fs.tocPart > fs.tocChapter && fs.sbPart < fs.sbChapter, JSON.stringify(fs))
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('小标题含引号、&、尖括号：本节目录、窄屏目录与学习概况都显示原字符，不当作标签执行', async () => {
+  const want = ['Why "attack move" & kiting', '标签 <script> 与 <!--']
+  for (const width of [1440, 390]) {
+    const { page, errors } = await open('#/job-guide/fde/markup', { width, storage: { 'lod-progress': { v: 1, points: { 'job-guide:fde-quotes': { s: 'learning', t: '2026-12-23T10:00:00.000Z' }, 'job-guide:fde-tags': { s: 'learning', t: '2026-12-23T10:00:00.000Z' } }, log: [] } } })
+    if (width === 390) await page.click('.lod-outline-dd-btn')
+    const sel = width === 390 ? '.lod-outline-dd-panel .lod-outline-text' : '.lod-aside .lod-outline-text'
+    assert.deepEqual(await page.$$eval(sel, (e) => e.map((x) => x.textContent)), want, `宽 ${width}`)
+    assert.equal(await page.$$eval('.lod-doc script', (e) => e.length), 0)
+    await page.close()
+    assert.deepEqual(errors, [])
+  }
+  const { page, errors } = await open('#/progress')
+  const text = await page.evaluate(() => document.body.innerText)
+  for (const t of want) assert.ok(text.includes(t), `学习概况缺少「${t}」`)
+  assert.ok(!/&(quot|amp|lt|gt);/.test(text))
   assert.deepEqual(errors, [])
   await page.close()
 })

@@ -33,6 +33,27 @@ test('二级标题按节号编号，并生成本节目录', () => {
   )
 })
 
+test('小标题含引号、&、尖括号时，目录文本是原字符而不是 HTML 实体（不重复还原），正文仍转义', async () => {
+  const r = renderSection('## Why "attack move" matters {#a}\n\n## A & B\n\n## `<script>` 与 `<!--`\n\n### 写作 `&quot;` 与 `&#39;`\n', opts)
+  assert.deepEqual(
+    r.outline.map((h) => h.text),
+    ['Why "attack move" matters', 'A & B', '<script> 与 <!--', '写作 &quot; 与 &#39;'],
+  )
+  assert.ok(!r.html.includes('<script>') && r.html.includes('&lt;script&gt;'))
+  // 目录与搜索结果中的小标题一致
+  assert.deepEqual(
+    splitByHeadings(r.html).slice(1).map((s) => s.h.replace(/^[\d.]+\s*/, '')),
+    r.outline.map((h) => h.text),
+  )
+  // 以往按标题文字生成的锚点（legacy，用于迁移旧学习记录）与渲染出的锚点相同
+  assert.equal(slugify(r.outline[1].text), r.outline[1].id)
+  // 内联进网页的 JSON 中没有会改变脚本解析状态的字符，且解析后与原值相同
+  const { inlineJson } = await import('../lib/split.mjs')
+  const v = { t: '<script> <!-- </script> <b>' }
+  assert.doesNotMatch(inlineJson(v), /<\/?script|<!--/i)
+  assert.deepEqual(JSON.parse(inlineJson(v)), v)
+})
+
 test('小标题可用二至六级：三级编号 8.7.1.1，四级及以下不编号；各级都有锚点、进本节目录；二级之前的三级不编号', () => {
   const r = renderSection('### 引言中的小标题\n\n## 甲 {#a}\n\n### 甲一\n\n#### 甲一一 {#a11}\n\n##### 五级\n\n###### 六级\n\n### 甲二\n\n## 乙\n\n### 乙一', opts)
   assert.deepEqual(
