@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { search, snippet } from '../lib/search-index.mjs'
 import { href } from './route.js'
-import { IconSearch } from './icons.jsx'
+import { IconButton, IconClose, IconSearch } from './icons.jsx'
+import { lockScroll } from './Popover.jsx'
 import { mergeSearch } from '../lib/split.mjs'
 import { useSearchData, requestSearch } from './content.js'
 
@@ -32,8 +33,7 @@ export default function Search({ onClose }) {
 
   useEffect(() => {
     input.current?.focus()
-    document.documentElement.classList.add('lod-noscroll')
-    return () => document.documentElement.classList.remove('lod-noscroll')
+    return lockScroll()
   }, [])
   useEffect(() => setSelKey(null), [q])
   useEffect(() => {
@@ -77,9 +77,7 @@ export default function Search({ onClose }) {
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onKey}
           />
-          <button type="button" className="lod-search-close" onClick={onClose}>
-            关闭
-          </button>
+          <IconButton icon={IconClose} label="关闭" className="lod-search-close" onClick={onClose} />
         </div>
         {sd.titles === 'ready' && pending > 0 && (
           <div className="lod-search-status" role="status">

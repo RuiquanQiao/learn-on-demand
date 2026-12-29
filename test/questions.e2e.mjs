@@ -59,7 +59,7 @@ test('问题页：标题、提问原话、正文、知识点状态按钮与按�
     links: [...document.querySelectorAll('.lod-qpage .lod-qt-path a')].map((a) => a.getAttribute('href')),
     note: document.querySelector('.lod-qpage-note').textContent,
   }))
-  assert.equal(info.title, '隧道模式下两层 IP 首部的来源与 ESP 载荷不可读的原因 | 按需学习')
+  assert.equal(info.title, '隧道模式下两层 IP 首部的来源与 ESP 载荷不可读的原因 | 辑知')
   assert.equal(info.h1, '隧道模式下两层 IP 首部的来源与 ESP 载荷不可读的原因')
   assert.match(info.crumb, /学习足迹.*综合解答/)
   assert.match(info.ask, /^隧道模式下外层 IP 首部/)
@@ -84,14 +84,14 @@ test('学习足迹：有问题页的提问，综合解答排在学习路径最�
   await page.waitForSelector('.lod-qt-item')
   const item = await page.evaluate(() => {
     const el = [...document.querySelectorAll('.lod-qt-item')].find((e) => e.querySelector('.lod-qt-q').textContent.startsWith('隧道模式'))
-    return { roles: [...el.querySelectorAll('.lod-qt-role')].map((r) => r.textContent), links: [...el.querySelectorAll('.lod-qt-path a')].map((a) => a.getAttribute('href')) }
+    return { roles: [...el.querySelectorAll('.lod-qt-path .lod-qt-role')].map((r) => r.textContent), links: [...el.querySelectorAll('.lod-qt-path a')].map((a) => a.getAttribute('href')) }
   })
   assert.deepEqual(item.roles, ['综合解答', '前置知识', '解答'])
   assert.equal(item.links[0], QPAGE)
   await page.goto(base + '#/computer-networks/security/ipsec-vpn', { waitUntil: 'load' })
   await until(page, () => document.querySelector('.lod-qpage-link'))
   const link = await page.$eval('.lod-qpage-link', (a) => [a.getAttribute('href'), a.textContent])
-  assert.deepEqual(link, [QPAGE, '综合解答：隧道模式下两层 IP 首部的来源与 ESP 载荷不可读的原因'])
+  assert.deepEqual(link, [QPAGE, '综合解答'])
   assert.deepEqual(errors, [])
   await page.close()
 })

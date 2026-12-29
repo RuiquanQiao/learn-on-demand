@@ -72,7 +72,7 @@ test('学习足迹：顶栏入口、全程汇总、每天的新增 / 编写 / �
   const { page, errors } = await open('#/')
   await page.click('a.lod-top-link[href="#/footprint"]')
   await page.waitForSelector('.lod-fp-map')
-  assert.equal(await page.title(), '学习足迹 | 按需学习')
+  assert.equal(await page.title(), '学习足迹 | 辑知')
   const sub = await page.$eval('.lod-page-sub', (e) => e.textContent)
   assert.match(sub, /自 12 月 1 日起，涉猎 1 门课程、\d+ 节，编写 1 节，学会 1 个知识点，另有 1 节已掌握、无需编写/)
   const days = await page.$$eval('.lod-fp-dayhead', (hs) => hs.map((h) => h.firstChild.textContent))
@@ -91,7 +91,7 @@ test('学习足迹：顶栏入口、全程汇总、每天的新增 / 编写 / �
 test('学习足迹：明细展开后列出节与知识点的链接，可收起；按钮报告展开状态', async () => {
   const { page } = await open('#/footprint')
   const btn = await page.evaluateHandle(() =>
-    [...document.querySelectorAll('.lod-fp-entry')].find((e) => e.textContent.includes('12 月 4 日')).querySelector('.lod-fp-more'),
+    [...document.querySelectorAll('.lod-fp-entry')].find((e) => e.textContent.includes('12 月 4 日')).querySelector('.lod-fp-toggle'),
   )
   await btn.click()
   await until(page, () => document.querySelector('.lod-fp-detail'))
@@ -162,7 +162,7 @@ test('版图回放：按发生的时刻逐帧播放，显示时刻，版图从�
 test('学习足迹：滚动到中间时版图与日志正常；窄屏与深色模式下展开全部明细也不横向溢出', async () => {
   for (const opts of [{ width: 1280 }, { width: 375, height: 760 }, { width: 375, height: 760, dark: true }, { width: 320, height: 640 }]) {
     const { page, errors } = await open('#/footprint', opts)
-    for (const b of await page.$$('.lod-fp-more')) await b.click()
+    for (const b of await page.$$('.lod-fp-toggle')) await b.click()
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2))
     assert.deepEqual(await overflowing(page), [], `宽 ${opts.width}${opts.dark ? '，深色' : ''}`)
     // 时间轴在窄屏上仍可操作：至少 44 像素高，且整条在视口之内
@@ -184,8 +184,8 @@ test('学习足迹：没有任何课程时显示说明，不报错', async () =>
 test('未编写的节：可标为已掌握，目录显示「已掌握」，学习足迹当天记一笔；再点一次取消', async () => {
   const { page } = await open(STUB, { seed: null })
   const btn = await page.waitForSelector('.lod-known-btn')
-  assert.equal(await btn.evaluate((b) => b.getAttribute('aria-pressed')), 'false')
-  assert.match(await btn.evaluate((b) => b.textContent), /标为已掌握/)
+  assert.equal(await btn.evaluate((b) => b.getAttribute('aria-checked')), 'false')
+  assert.equal(await btn.evaluate((b) => b.textContent), '已掌握')
   await btn.click()
   await until(page, () => document.querySelector('.lod-stub-note.is-known'))
   assert.match(await page.$eval('.lod-stub-note', (e) => e.textContent), /已标为已掌握（\d{4} 年 \d+ 月 \d+ 日），本节无需编写/)
@@ -228,15 +228,25 @@ test('知识点的状态菜单中没有「已掌握」（只用于整节）', as
   await page.close()
 })
 
-test('窄屏：顶栏只留「学习概况」，学习概况与学习足迹页顶部的切换可互相到达', async () => {
-  const { page } = await open('#/progress', { width: 375, height: 760, seed: null })
-  assert.equal(await page.$eval('.lod-top-fp', (a) => getComputedStyle(a).display), 'none')
-  await page.click('.lod-ptabs a[href="#/footprint"]')
-  await page.waitForSelector('.lod-fp-map')
-  assert.equal(await page.$eval('.lod-ptabs a.is-current', (a) => a.textContent), '学习足迹')
-  await page.click('.lod-ptabs a[href="#/progress"]')
-  await page.waitForSelector('.lod-stats')
-  await page.close()
+test('学习概况与学习足迹：由顶栏互相到达（窄屏同样），页内没有重复的切换；三个总览页的内容区左右边缘完全相同', async () => {
+  for (const width of [1440, 1100, 375, 320]) {
+    const { page } = await open('#/progress', { width, height: 760, seed: null })
+    const edges = []
+    for (const [hash, ready] of [['#/progress', '.lod-stats'], ['#/footprint', '.lod-fp-map'], ['#/', '.lod-cards']]) {
+      if (hash === '#/') await page.click('.lod-brand')
+      else await page.click(`.lod-top-nav a[href="${hash}"]`)
+      await page.waitForSelector(ready)
+      edges.push(await page.$eval('.lod-page', (e) => {
+        const r = e.getBoundingClientRect()
+        const h = getComputedStyle(e.querySelector('h1'))
+        return [r.left, r.right, h.fontSize, h.fontFamily].join(' ')
+      }))
+      assert.equal(await page.$$eval('.lod-main nav a[href="#/progress"], .lod-main nav a[href="#/footprint"]', (a) => a.length), 0, '页内没有重复的切换')
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${hash} 宽 ${width} 横向滚动`)
+    }
+    assert.equal(new Set(edges).size, 1, `宽 ${width}：${edges.join(' | ')}`)
+    await page.close()
+  }
 })
 
 /** 提问追踪中原话以 prefix 开头的那一条 */
@@ -245,7 +255,7 @@ const item = (page, prefix) =>
     '.lod-qt-item',
     (els, p) => {
       const el = els.find((e) => e.querySelector('.lod-qt-q').textContent.startsWith(p))
-      return el && { cls: el.className, text: el.innerText, roles: [...el.querySelectorAll('.lod-qt-role')].map((r) => r.textContent), links: [...el.querySelectorAll('.lod-qt-path a')].map((a) => a.getAttribute('href')), btn: el.querySelector('.lod-qt-btn')?.textContent }
+      return el && { cls: el.className, text: el.innerText, roles: [...el.querySelectorAll('.lod-qt-path .lod-qt-role')].map((r) => r.textContent), links: [...el.querySelectorAll('.lod-qt-path a')].map((a) => a.getAttribute('href')), btn: el.querySelector('.lod-qt-btn')?.textContent }
     },
     prefix,
   )
@@ -265,7 +275,7 @@ test('提问追踪：每个提问列出引出的各节（先前置知识，后�
   await page.waitForSelector('.lod-qt-item')
   // 提问追踪在版图之前
   assert.ok(await page.evaluate(() => document.querySelector('.lod-qt').compareDocumentPosition(document.querySelector('.lod-fp-map')) & Node.DOCUMENT_POSITION_FOLLOWING))
-  const vpn = await item(page, 'VPN 是什么')
+  const vpn = await item(page, 'VPN 的作用')
   assert.match(vpn.cls, /is-learning/)
   assert.match(vpn.text, /已学会 1\/5 个知识点/)
   assert.deepEqual(vpn.roles, ['解答'])
@@ -276,13 +286,13 @@ test('提问追踪：每个提问列出引出的各节（先前置知识，后�
   assert.deepEqual(tun.links, ['#/questions/ipsec-tunnel-capture', '#/computer-networks/security/cryptography', '#/computer-networks/security/ipsec-vpn#ipsec-overview'])
   assert.match(tun.text, /未编写/)
   // 每个提问恰好一个状态控件：状态按钮（与知识点相同的 lod-kp-chip），没有另外的标签或按钮
-  const controls = await page.$$eval('.lod-qt-item', (els) => els.map((e) => [e.querySelectorAll('button:not(.lod-qclamp-toggle)').length, e.querySelectorAll('.lod-qt-meta .lod-kp-chip').length]))
+  const controls = await page.$$eval('.lod-qt-item', (els) => els.map((e) => [e.querySelectorAll('button:not(.lod-clamp-toggle)').length, e.querySelectorAll('.lod-qt-meta .lod-kp-chip').length]))
   assert.deepEqual(controls, controls.map(() => [1, 1]))
   assert.equal(await page.$eval('.lod-qt-item .lod-kp-chip', (b) => b.textContent.trim()), '学习中')
 
   // 标为已解决：移入「已解决的提问」，学习日志当天记一笔
-  assert.deepEqual(await chooseStatus(page, 'VPN 是什么', '已解决'), ['已解决', '暂时搁置'], '未手动标记时没有「按学习进度判断」')
-  await until(page, () => ![...document.querySelectorAll('.lod-qt > .lod-qt-list .lod-qt-item')].some((e) => e.textContent.includes('VPN 是什么')))
+  assert.deepEqual(await chooseStatus(page, 'VPN 的作用', '已解决'), ['已解决', '暂时搁置'], '未手动标记时没有「按学习进度判断」')
+  await until(page, () => ![...document.querySelectorAll('.lod-qt > .lod-qt-list .lod-qt-item')].some((e) => e.textContent.includes('VPN 的作用')))
   assert.match(await page.$eval('.lod-qt-sum', (e) => e.textContent), /待解决 1 个，已解决 1 个/)
   await page.click('[aria-controls="lod-qt-done"]')
   await until(page, () => document.querySelector('#lod-qt-done .lod-qt-item.is-resolved'))
@@ -292,13 +302,13 @@ test('提问追踪：每个提问列出引出的各节（先前置知识，后�
   assert.equal(saved, 1, '保存在学习记录中，可随备份导出')
 
   // 改为暂时搁置，再改回按学习进度判断
-  assert.deepEqual(await chooseStatus(page, 'VPN 是什么', '暂时搁置'), ['已解决', '暂时搁置', '按学习进度判断'])
+  assert.deepEqual(await chooseStatus(page, 'VPN 的作用', '暂时搁置'), ['已解决', '暂时搁置', '按学习进度判断'])
   await until(page, () => document.querySelector('.lod-qt-sum').textContent.includes('暂时搁置 1 个'))
   await page.click('[aria-controls="lod-qt-shelved"]')
   await until(page, () => document.querySelector('#lod-qt-shelved .lod-qt-item.is-shelved'))
-  await chooseStatus(page, 'VPN 是什么', '按学习进度判断')
+  await chooseStatus(page, 'VPN 的作用', '按学习进度判断')
   await until(page, () => !document.querySelector('[aria-controls="lod-qt-shelved"]') && !document.querySelector('[aria-controls="lod-qt-done"]'))
-  assert.match((await item(page, 'VPN 是什么')).text, /学习中/)
+  assert.match((await item(page, 'VPN 的作用')).text, /学习中/)
   assert.deepEqual(errors, [])
   await page.close()
 })
@@ -321,37 +331,70 @@ test('提问追踪：状态菜单可用键盘操作，Esc 关闭后焦点回到�
   }
 })
 
-test('提问追踪：超过两行的提问原话只显示两行，可展开全文与收起；不足两行的没有展开按钮', async () => {
+test('提问追踪：先显示标题，再显示原话；原话超过两行时末行渐隐，展开按钮在末行右端，展开后收起按钮跟在最后一个字之后', async () => {
   for (const opts of [{ width: 375, height: 760 }, { width: 320, height: 640, dark: true }]) {
     const { page, errors } = await open('#/footprint', opts)
     await page.waitForSelector('.lod-qt-item')
-    const state = (prefix) =>
-      page.evaluate((p) => {
-        const el = [...document.querySelectorAll('.lod-qt > .lod-qt-list > .lod-qt-item')].find((e) => e.querySelector('.lod-qt-q').textContent.startsWith(p))
-        const q = el.querySelector('.lod-qt-q')
-        const b = el.querySelector('.lod-qclamp-toggle')
+    const state = () =>
+      page.evaluate(() => {
+        const el = [...document.querySelectorAll('.lod-qt > .lod-qt-list > .lod-qt-item')].find((e) => e.querySelector('.lod-qt-q').textContent.startsWith('隧道模式'))
+        const q = el.querySelector(':scope > .lod-qt-body > .lod-qask')
+        const inner = q.querySelector('.lod-clamp-inner')
+        const b = q.querySelector('.lod-clamp-toggle')
         const lh = parseFloat(getComputedStyle(q).lineHeight)
-        return { lines: Math.round(q.getBoundingClientRect().height / lh), cut: q.scrollHeight > q.clientHeight + 1, btn: b && b.textContent, expanded: b && b.getAttribute('aria-expanded') }
-      }, prefix)
-    const click = (prefix) =>
-      page.evaluate((p) => [...document.querySelectorAll('.lod-qt-item')].find((e) => e.querySelector('.lod-qt-q').textContent.startsWith(p)).querySelector('.lod-qclamp-toggle').click(), prefix)
-    let s = await state('隧道模式')
-    assert.deepEqual(s, { lines: 2, cut: true, btn: '展开全文', expanded: 'false' }, `宽 ${opts.width}`)
-    await click('隧道模式')
-    await until(page, () => document.querySelector('.lod-qclamp-toggle[aria-expanded="true"]'))
-    s = await state('隧道模式')
-    assert.ok(s.lines > 2 && !s.cut && s.btn === '收起', JSON.stringify(s))
-    await click('隧道模式')
-    await until(page, () => !document.querySelector('.lod-qclamp-toggle[aria-expanded="true"]'))
-    assert.equal((await state('隧道模式')).lines, 2)
+        const [qr, br] = [q.getBoundingClientRect(), b.getBoundingClientRect()]
+        const range = document.createRange()
+        range.setStart(inner.firstChild, inner.textContent.length - 1)
+        range.setEnd(inner.firstChild, inner.textContent.length)
+        const last = range.getBoundingClientRect()
+        return {
+          titled: el.querySelector('.lod-qt-q').getBoundingClientRect().bottom <= qr.top + 1,
+          lines: Math.round(qr.height / lh),
+          fade: getComputedStyle(inner).maskImage.includes('gradient'),
+          ellipsis: q.textContent.includes('…') || getComputedStyle(inner).textOverflow === 'ellipsis',
+          label: b.getAttribute('aria-label'),
+          text: b.textContent,
+          expanded: b.getAttribute('aria-expanded'),
+          // 折叠时：按钮在末行右端；展开时：紧跟最后一个字
+          atEnd: Math.abs(br.right - qr.right) <= 1 && br.bottom <= qr.bottom + 4 && br.top >= qr.bottom - lh - 4,
+          afterLast: Math.abs(br.top + br.height / 2 - (last.top + last.height / 2)) <= 5 ? Math.round(br.left - last.right) : null,
+        }
+      })
+    const click = () => page.evaluate(() => [...document.querySelectorAll('.lod-qt-item')].find((e) => e.querySelector('.lod-qt-q').textContent.startsWith('隧道模式')).querySelector('.lod-qt-body > .lod-qask .lod-clamp-toggle').click())
+    let s = await state()
+    assert.ok(s.titled, '标题在原话之上')
+    assert.deepEqual([s.lines, s.fade, s.ellipsis, s.label, s.text, s.expanded, s.atEnd], [2, true, false, '展开全文', '', 'false', true], `宽 ${opts.width}：${JSON.stringify(s)}`)
+    await click()
+    await until(page, () => document.querySelector('.lod-qask .lod-clamp-toggle[aria-expanded="true"]'))
+    s = await state()
+    assert.ok(s.lines > 2 && !s.fade && s.label === '收起', JSON.stringify(s))
+    assert.ok(s.afterLast == null || (s.afterLast >= 0 && s.afterLast <= 12), `收起按钮紧跟文字：${JSON.stringify(s)}`)
+    await click()
+    await until(page, () => !document.querySelector('.lod-qask .lod-clamp-toggle[aria-expanded="true"]'))
+    assert.equal((await state()).lines, 2)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, '没有横向滚动')
     assert.deepEqual(errors, [])
     await page.close()
   }
   const { page } = await open('#/footprint', { width: 1280 })
   await page.waitForSelector('.lod-qt-item')
-  const vpn = await page.evaluate(() => [...document.querySelectorAll('.lod-qt-item')].find((e) => e.querySelector('.lod-qt-q').textContent.startsWith('VPN')).querySelector('.lod-qclamp-toggle'))
+  const vpn = await page.evaluate(() => [...document.querySelectorAll('.lod-qt-item')].find((e) => e.querySelector('.lod-qt-q').textContent.startsWith('VPN')).querySelector('.lod-clamp-toggle'))
   assert.equal(vpn, null, '一行能放下的提问没有展开按钮')
+  await page.close()
+})
+
+test('提问追踪：勘误归入它所针对的提问，不另列一条；学习日志与节末提问记录同样先标题后原话', async () => {
+  const { page, errors } = await open('#/footprint')
+  await page.waitForSelector('.lod-qt-item')
+  const titles = await page.$$eval('.lod-qt > .lod-qt-list > .lod-qt-item', (els) => els.map((e) => e.querySelector('.lod-qt-q').textContent))
+  assert.equal(titles.length, 2, titles.join('\n'))
+  const f = await page.$$eval('.lod-qt-follow li', (ls) => ls.map((l) => [l.querySelector('.lod-qt-role').textContent, l.querySelector('b').textContent, l.querySelector('.lod-qt-fplaces a').getAttribute('href')]))
+  assert.deepEqual(f, [['勘误', '隧道模式外层首部的填写者', '#/computer-networks/security/ipsec-vpn#ipsec-overview']])
+  await page.goto(base + '#/computer-networks/security/ipsec-vpn', { waitUntil: 'load' })
+  await page.waitForSelector('.lod-qlist li')
+  const rows = await page.$$eval('.lod-qlist .lod-qtitle', (e) => e.map((x) => x.textContent))
+  assert.deepEqual(rows, ['VPN 的作用与校外访问内网的原理', '隧道模式下两层 IP 首部的来源与 ESP 载荷不可读的原因', '隧道模式外层首部的填写者'])
+  assert.deepEqual(errors, [])
   await page.close()
 })
 
@@ -371,7 +414,7 @@ test('提问追踪：学习概况页列出待解决的提问与继续学习的�
   assert.ok(titles.includes('待解决的提问'), titles.join('、'))
   const go = await page.$$eval('.lod-qt-go', (as) => as.map((a) => a.getAttribute('href')))
   assert.ok(go.includes('#/questions/ipsec-tunnel-capture'), '有问题页的提问先读综合解答，其末尾列出各部分的学习路径')
-  assert.equal(await page.$$eval('.lod-qt-item button:not(.lod-qclamp-toggle)', (b) => b.length), 0, '概况页只列出状态，不在此处更改')
+  assert.equal(await page.$$eval('.lod-qt-item button:not(.lod-clamp-toggle)', (b) => b.length), 0, '概况页只列出状态，不在此处更改')
   await page.close()
   for (const opts of [{ width: 375, height: 760 }, { width: 320, height: 640, dark: true }]) {
     for (const hash of ['#/footprint', '#/progress']) {

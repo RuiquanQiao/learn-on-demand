@@ -3,16 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-const ICON = {
-  close: 'M6 6l12 12M18 6L6 18',
-  prev: 'M15 5l-7 7 7 7',
-  next: 'M9 5l7 7-7 7',
-}
-const Icon = ({ d }) => (
-  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-    <path d={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-)
+import { lockScroll } from './Popover.jsx'
+import { IconClose, IconPrev, IconNext, IconActual, IconFit } from './icons.jsx'
 
 export default function ImageViewer() {
   const [view, setView] = useState(null) // { items: [{src, caption}], index }
@@ -63,11 +55,10 @@ export default function ImageViewer() {
       }
     }
     document.addEventListener('keydown', onKey)
-    const overflow = document.documentElement.style.overflow
-    document.documentElement.style.overflow = 'hidden'
+    const unlock = lockScroll()
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.documentElement.style.overflow = overflow
+      unlock()
     }
   }, [!!view])
 
@@ -83,11 +74,11 @@ export default function ImageViewer() {
             {view.index + 1} / {view.items.length}
           </span>
         )}
-        <button type="button" className="lod-viewer-btn" aria-pressed={actual} onClick={() => setActual((a) => !a)}>
-          {actual ? '适应窗口' : '实际大小'}
+        <button type="button" className="lod-viewer-btn is-icon is-actual-btn" onClick={() => setActual((a) => !a)} aria-label={actual ? '适应窗口' : '实际大小'} data-tip={actual ? '适应窗口' : '实际大小'}>
+          {actual ? <IconFit size="window" /> : <IconActual size="window" />}
         </button>
         <button type="button" className="lod-viewer-btn is-icon" ref={closeRef} onClick={close} aria-label="关闭" data-tip="关闭（Esc）">
-          <Icon d={ICON.close} />
+          <IconClose size="window" />
         </button>
       </div>
       <div
@@ -99,10 +90,10 @@ export default function ImageViewer() {
       {many && (
         <>
           <button type="button" className="lod-viewer-nav is-prev" onClick={() => go(-1)} aria-label="上一张" data-tip="上一张（←）">
-            <Icon d={ICON.prev} />
+            <IconPrev size="window" />
           </button>
           <button type="button" className="lod-viewer-nav is-next" onClick={() => go(1)} aria-label="下一张" data-tip="下一张（→）">
-            <Icon d={ICON.next} />
+            <IconNext size="window" />
           </button>
         </>
       )}

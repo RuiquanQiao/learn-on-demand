@@ -5,6 +5,7 @@ import { Menu, useDismiss } from './Popover.jsx'
 import content, { pageOf, coursePages } from './content.js'
 import { onlineUrl, courseMarkdown, safeFileName, setSite, SITE_URL } from '../lib/export.mjs'
 import { showToast } from './Progress.jsx'
+import { IconButton, IconShare } from './icons.jsx'
 
 setSite(content.site)
 
@@ -81,19 +82,7 @@ export function ShareButton({ course, route, title, section = true }) {
 
   return (
     <div className="lod-top-pop" ref={ref}>
-      <button
-        type="button"
-        className="lod-top-btn lod-share-btn"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        data-tip-narrow="分享"
-        onClick={() => setOpen((o) => !o)}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 15V3.5M8 7.2l4-3.9 4 3.9M5 12.5V20h14v-7.5" />
-        </svg>
-        <span className="lod-top-btn-text">分享</span>
-      </button>
+      <IconButton icon={IconShare} label="分享与导出" className="lod-share-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
       {open && <Menu label={section ? '分享本节' : '分享课程'} items={items} align="right" className="lod-share-menu" />}
     </div>
   )

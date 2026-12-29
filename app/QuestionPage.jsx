@@ -54,7 +54,7 @@ export function QuestionPage({ question, html }) {
   const progress = useProgress()
   const today = dayKey(new Date())
   const track = useMemo(
-    () => questionTracks(content.courses, progress, today, content.questions).find((t) => t.page === question.route),
+    () => questionTracks(content.courses, progress, today, content.questions).find((t) => t.places.some((p) => p.route === question.route)),
     [progress, today, question.route],
   )
   const parts = track ? track.places.filter((p) => p.role !== 'summary') : []

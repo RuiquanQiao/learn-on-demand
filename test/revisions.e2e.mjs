@@ -93,7 +93,7 @@ test('上次阅读后有修订：标题下提示、顶栏按钮带圆点、正�
   assert.match(await page.$eval('.lod-rev-notice', (e) => e.textContent), /本节自上次阅读后有 \d+ 处修改，已在正文中标出/)
   assert.equal(await count(page, '.lod-rev-btn-top .lod-dot'), 1)
 
-  await page.click('.lod-rev-notice .lod-link-btn')
+  await page.click('.lod-rev-notice-open')
   await page.waitForSelector('.lod-rev-panel')
   assert.match(await page.$eval('.lod-rev-item[aria-pressed="true"]', (e) => e.textContent), /上次阅读时/)
   const mod = await reported(page, '修改')
@@ -104,7 +104,7 @@ test('上次阅读后有修订：标题下提示、顶栏按钮带圆点、正�
   assert.equal(await count(page, '.lod-doc .lod-rev-add'), add)
 
   if (mod > 0) {
-    await page.$$eval('.lod-rev-mode button', (b) => b.find((x) => x.textContent === '同时显示原文').click())
+    await page.$$eval('.lod-rev-old-switch', (b) => b[0]?.click())
     await until(page, (n) => document.querySelectorAll('.lod-doc .lod-rev-old.is-was').length === n, mod)
     // 修改前的原文紧挨在修改后的块之前，且不带 id，正文中的 id 不重复
     assert.ok(await page.$$eval('.lod-doc .lod-rev-old.is-was', (e) => e.every((x) => x.nextElementSibling.classList.contains('lod-rev-mod'))))
@@ -130,7 +130,7 @@ test('窄屏（320 宽、矮屏）：修订记录为底部面板，滚动到中�
   await page.waitForSelector('.lod-rev-notice')
   await page.click('.lod-rev-btn-top')
   await page.waitForSelector('.lod-rev-panel')
-  await page.$$eval('.lod-rev-mode button', (b) => b.find((x) => x.textContent === '同时显示原文')?.click())
+  await page.$$eval('.lod-rev-old-switch', (b) => b[0]?.click())
   const r = await page.$eval('.lod-rev-panel', (p) => {
     p.scrollTop = (p.scrollHeight - p.clientHeight) / 2
     const pr = p.getBoundingClientRect()

@@ -2,7 +2,7 @@
   "name": "learn-on-demand",
   "version": "0.1.0",
   "private": true,
-  "description": "按需学习：在任何项目中向 AI 提问，知识编进个人教科书，生成可离线阅读的网页。",
+  "description": "辑知（learn-on-demand）：在任何项目中向 AI 提问，知识编进个人教科书，生成可离线阅读的网页。",
   "type": "module",
   "repository": "github:RuiquanQiao/learn-on-demand",
   "bin": {

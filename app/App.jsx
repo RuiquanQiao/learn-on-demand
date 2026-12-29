@@ -15,7 +15,8 @@ import { ShareButton } from './ShareMenu.jsx'
 import { TipLayer } from './Popover.jsx'
 import ImageViewer from './ImageViewer.jsx'
 import { formerMap } from '../lib/formerly.mjs'
-import { IconSearch, IconSun, IconMoon, IconMenu, IconType } from './icons.jsx'
+import { IconButton, IconSearch, IconSun, IconMoon, IconMenu, IconType } from './icons.jsx'
+import { NAME } from './brand.js'
 
 // 公式共用的字形轮廓，全站只定义一次；正文公式中用 <use href="#mjg-…"> 引用（见 lib/math.mjs）
 const GLYPH_DEFS = Object.entries(content.glyphs || {})
@@ -57,6 +58,8 @@ export default function App() {
     el.dataset.font = font
     el.style.setProperty('--fs', settings.size + 'px')
     el.style.setProperty('--course', course?.color || '#2f6b55')
+    // 界面始终使用思源黑体，与正文选用的字体无关
+    loadFont('hei')
     loadFont(font)
     // 宋体方案的标题使用黑体粗体，已包含在宋体字体文件中
   }, [dark, settings.scheme, settings.size, font, course?.color])
@@ -81,7 +84,7 @@ export default function App() {
       question: page.question?.title,
       missing: '未找到此页面',
     }
-    document.title = `${titles[page.kind]} | 按需学习`
+    document.title = `${titles[page.kind]} | ${NAME}`
   }, [route.path])
 
   useEffect(() => {
@@ -118,42 +121,27 @@ export default function App() {
   return (
     <div className={`lod-app${inCourse ? ' has-sidebar' : ''}${page.kind === 'question' ? ' is-qpage' : ''}${pageData?.outline.length ? ' has-outline' : ''}`}>
       <header className="lod-top">
-        <a className="lod-brand" href="#/">按需学习</a>
+        <a className="lod-brand" href="#/">
+          {NAME}
+        </a>
         {pageTools && <div className="lod-top-tools">{pageTools}</div>}
         <nav className="lod-top-nav" aria-label="站点">
           <button type="button" className="lod-search-btn" onClick={() => setSearchOpen(true)} onPointerEnter={requestSearch} onFocus={requestSearch} aria-label="搜索">
-            <IconSearch />
+            <IconSearch size="text" />
             <span className="lod-search-btn-text">搜索</span>
             <kbd>Ctrl K</kbd>
           </button>
           <a className={`lod-top-link lod-top-home${page.kind === 'gallery' ? ' is-current' : ''}`} href="#/">
             全部课程
           </a>
-          <a className={`lod-top-link${page.kind === 'progress' || page.kind === 'footprint' ? ' is-current-narrow' : ''}${page.kind === 'progress' ? ' is-current' : ''}`} href="#/progress">
+          <a className={`lod-top-link${page.kind === 'progress' ? ' is-current' : ''}`} href="#/progress">
             学习概况
           </a>
           <a className={`lod-top-link lod-top-fp${page.kind === 'footprint' ? ' is-current' : ''}`} href="#/footprint">
             学习足迹
           </a>
-          <button
-            type="button"
-            className="lod-set-btn"
-            onClick={() => setSettingsOpen(!settingsOpen)}
-            aria-expanded={settingsOpen}
-            aria-label="阅读设置"
-            data-tip="阅读设置"
-          >
-            <IconType />
-          </button>
-          <button
-            type="button"
-            className="lod-theme-btn"
-            onClick={toggleDark}
-            aria-label={dark ? '切换为浅色外观' : '切换为深色外观'}
-            data-tip={dark ? '切换为浅色外观' : '切换为深色外观'}
-          >
-            {dark ? <IconSun /> : <IconMoon />}
-          </button>
+          <IconButton icon={IconType} label="阅读设置" className="lod-set-btn" onClick={() => setSettingsOpen(!settingsOpen)} aria-expanded={settingsOpen} />
+          <IconButton icon={dark ? IconSun : IconMoon} label={dark ? '切换为浅色外观' : '切换为深色外观'} className="lod-theme-btn" onClick={toggleDark} />
         </nav>
       </header>
 
@@ -163,7 +151,7 @@ export default function App() {
         <div className="lod-subbar">
           {inCourse && (
             <button type="button" className="lod-drawer-btn" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen}>
-              <IconMenu />
+              <IconMenu size="text" />
               目录
             </button>
           )}

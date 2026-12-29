@@ -179,7 +179,7 @@ test('整门课的进度按节计算：知识点增多时分母不变，只有�
   for (const k of ['net:a1', 'net:a2']) p = setStatus(p, k, 'learned')
   let t = levelTotals('net', sections, p)
   assert.deepEqual([t.learnedSections, t.written, t.total], [1, 2, 4])
-  assert.equal(levelText(t), '已学会 1 节，已编写 2 节，共 4 节')
+  assert.equal(levelText(t), '已学会 1 节，已编写 2 / 4 节')
   // 第 a 节学下去又多出一个知识点：a 退回已编写，总节数仍是 4
   sections = [sec('a', ['a1', 'a2', 'a3']), ...sections.slice(1)]
   t = levelTotals('net', sections, p)

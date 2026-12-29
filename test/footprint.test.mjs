@@ -1,4 +1,5 @@
 // 学习足迹：Git 历史中的新增与编写时间、按天的学习日志、任一天的版图状态、「已掌握」的节
+import { questionTitleProblems } from '../lib/check.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -330,10 +331,10 @@ test('askedQuestions：节末只列真正的提问；同一问题只列一次，
     { date: '2026-12-09', q, action: '修订', kind: 'bulk' },
     { date: '2026-12-10', q: '为了用掉额度，都写出来', action: '补写', kind: 'bulk' },
     { date: '2026-12-10', q: '系统学习', action: '补写', kind: 'goal' },
-    { date: '2026-12-11', q, action: '修订', kind: 'question' },
+    { date: '2026-12-11', q, title: 'VPN 的作用', action: '修订', kind: 'question' },
     { date: '2026-12-11', q, action: '修订', kind: 'question' },
   ])
-  assert.deepEqual(list, [{ q, times: [{ date: '2026-12-06', action: '补写' }, { date: '2026-12-11', action: '修订' }] }])
+  assert.deepEqual(list, [{ q, title: 'VPN 的作用', times: [{ date: '2026-12-06', action: '补写' }, { date: '2026-12-11', action: '修订' }] }])
   assert.deepEqual(askedQuestions(undefined), [])
 })
 
@@ -381,7 +382,7 @@ test('lod check：questions.step 为正整数，questions.at 为本节的知识�
   fs.mkdirSync(ch, { recursive: true })
   fs.writeFileSync(path.join(dir, 'c', 'index.md'), '---\ntitle: 课\n---\n')
   fs.writeFileSync(path.join(ch, 'index.md'), '---\ntitle: 章\norder: 10\n---\n')
-  const qs = (extra) => `questions:\n  - date: 2026-12-09\n    q: 问\n${extra}`
+  const qs = (extra) => `questions:\n  - date: 2026-12-09\n    q: 问\n    title: 题\n${extra}`
   fs.writeFileSync(path.join(ch, 'a.md'), `---\ntitle: 甲\norder: 10\nstatus: written\n${qs('    step: 0\n    at: nope\n')}---\n\n## 一 {#one}\n\n见 [乙](/c/ch/b#two)、[乙的旧小标题](/c/ch/b#old)、[丙](/c/ch/z)。\n`)
   fs.writeFileSync(path.join(ch, 'b.md'), `---\ntitle: 乙\norder: 20\nstatus: written\n${qs('    step: 1\n    at: two\n')}---\n\n## 二 {#two}\n\n正文\n`)
   const { problems } = checkCourses(dir)
@@ -392,4 +393,49 @@ test('lod check：questions.step 为正整数，questions.at 为本节的知识�
   assert.equal(has(/\/c\/ch\/z 指向的页面不存在/).length, 1, problems.join('\n'))
   assert.equal(has(/c\/ch\/b\.md/).length, 0, 'b 的记录合规')
   assert.equal(problems.length, 4, problems.join('\n'))
+})
+
+/* ---------- 提问的标题、追问与勘误 ---------- */
+const course1 = (sections) => [{ slug: 'c', title: '课程', color: '#000000', goals: [], chapters: [{ slug: 'ch', sections }] }]
+const secOf = (slug, questions, points = [slug]) => ({ slug, key: 'c:§ch/' + slug, title: slug, number: '1.1', status: 'written', added: '2026-12-01T00:00:00Z', written: '2026-12-01T00:00:00Z', questions, points: points.map((id) => ({ id, num: '1.1.1', text: id })) })
+const ask = (q, date, more = {}) => ({ q, date, kind: 'question', role: 'answer', ...more })
+const EMPTY = { points: {}, log: [] }
+
+test('questionTracks：追问与勘误归入最早的提问（可连续追问），各带标题，新引出的节接在学习路径末尾；原提问的原话不变', () => {
+  const cs = course1([
+    secOf('a', [ask('甲', '2026-12-01', { title: '甲的标题' }), ask('丙', '2026-12-04', { title: '丙的标题', follows: '乙', correction: true, at: 'a' })]),
+    secOf('b', [ask('乙', '2026-12-03', { title: '乙的标题', follows: '甲' })]),
+    secOf('d', [ask('丁', '2026-12-02')]),
+  ])
+  const ts = questionTracks(cs, EMPTY, '2026-12-05')
+  assert.deepEqual(ts.map((t) => t.q), ['甲', '丁'])
+  const [t] = ts
+  assert.equal(t.title, '甲的标题')
+  assert.deepEqual(t.follows.map((f) => [f.q, f.title, f.correction, f.places.map((p) => p.section.slug)]), [['乙', '乙的标题', false, ['b']], ['丙', '丙的标题', true, ['a']]])
+  assert.equal(t.follows[1].places[0].at, 'a')
+  assert.deepEqual(t.places.map((p) => p.section.slug), ['a', 'b'])
+  assert.equal(t.total, 2, '追问引出的节计入进度')
+})
+
+test('questionTracks：手动标为已解决之后又有追问时，标记不再有效；follows 指向不存在的提问或成环时仍各自独立', () => {
+  const cs = course1([secOf('a', [ask('甲', '2026-12-01')]), secOf('b', [ask('乙', '2026-12-04', { follows: '甲' })])])
+  const key = questionTracks(cs, EMPTY, '2026-12-05')[0].key
+  const at = (t) => questionTracks(cs, { points: { [key]: { s: 'resolved', t } }, log: [] }, '2026-12-05')[0].status
+  assert.equal(at('2026-12-02T12:00:00'), 'open')
+  assert.equal(at('2026-12-05T12:00:00'), 'resolved')
+  const loop = course1([secOf('a', [ask('甲', '2026-12-01', { follows: '乙' })]), secOf('b', [ask('乙', '2026-12-01', { follows: '甲' })]), secOf('d', [ask('丙', '2026-12-01', { follows: '无' })])])
+  assert.equal(questionTracks(loop, EMPTY, '2026-12-05').length, 3)
+})
+
+test('questionTitleProblems：缺标题、标题不一或过长、follows 写错、单独写 correction 都会报告，每个提问只报告一次', () => {
+  const at = (rs, pages) => questionTitleProblems(rs.map((r, i) => ({ where: 'x' + i, kind: 'question', ...r })), pages)
+  assert.equal(at([{ q: '甲' }, { q: '甲' }]).length, 1)
+  assert.deepEqual(at([{ q: '甲' }], new Map([['甲', '页标题']])), [])
+  assert.deepEqual(at([{ q: '甲', title: 'T' }, { q: '甲' }, { q: '乙', title: 'U', follows: '甲', correction: true }]), [])
+  assert.match(at([{ q: '甲', title: 'T' }, { q: '甲', title: 'S' }])[0], /不同的 title/)
+  assert.match(at([{ q: '甲', title: '长'.repeat(41) }])[0], /超过 40 字/)
+  assert.match(at([{ q: '甲', title: 'T', follows: '无' }])[0], /都不相同/)
+  assert.match(at([{ q: '甲', title: 'T', follows: '甲' }])[0], /指回它自己/)
+  assert.match(at([{ q: '甲', title: 'T', correction: true }])[0], /须同时写 follows/)
+  assert.match(at([{ q: '甲', kind: 'goal', follows: '乙' }])[0], /只用于/)
 })

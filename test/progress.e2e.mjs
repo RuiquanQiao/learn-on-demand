@@ -78,7 +78,7 @@ test('知识点左侧的状态按钮：选择「已学会」后按钮、本节�
   assert.equal(await stateOf(page, 0), 'learned')
   assert.equal(await page.$eval('.lod-kp-chip', (b) => b.textContent), '已学会')
   assert.equal(await page.$eval('.lod-aside .lod-kp-dot', (d) => d.className), 'lod-kp-dot is-learned')
-  assert.match(await page.$eval('.lod-band', (e) => e.textContent), /已学会 0 节，已编写 1 节，共 57 节/)
+  assert.match(await page.$eval('.lod-band', (e) => e.textContent), /已学会 0 节，已编写 1 \/ 57 节/)
 
   // 菜单中当前状态带勾选；设了状态后才有「清除状态」
   await page.click('.lod-kp-chip')
@@ -179,7 +179,7 @@ test('状态刷新后保持；学习概况与继续学习指向最近标为学�
 
   await page.evaluate(() => (location.hash = '#/progress'))
   await page.waitForSelector('.lod-stats')
-  assert.equal(await page.title(), '学习概况 | 按需学习')
+  assert.equal(await page.title(), '学习概况 | 辑知')
   const nums = await page.$$eval('.lod-stat-num', (e) => e.map((x) => x.textContent))
   assert.deepEqual(nums.slice(0, 3), ['1', '1', '1'])
   assert.match(await page.$eval('.lod-continue', (e) => e.textContent), /8\.7\.3/)
@@ -200,7 +200,7 @@ test('状态刷新后保持；学习概况与继续学习指向最近标为学�
 
   await page.evaluate(() => (location.hash = '#/'))
   await page.waitForSelector('.lod-gallery .lod-continue')
-  assert.match(await page.$eval('.lod-card-meta', (e) => e.textContent), /已学会 0 节，已编写 1 节，共 57 节/)
+  assert.match(await page.$eval('.lod-card-meta', (e) => e.textContent), /已学会 0 节，已编写 1 \/ 57 节/)
   assert.deepEqual(errors, [])
   await page.close()
 })
@@ -309,12 +309,12 @@ test('三级亮度：课程卡片每节一格，未编写、已编写、已学�
     return [w('.lod-lbar-written'), w('.lod-lbar-learned')]
   })
   assert.ok(Math.abs(band[0] - 1 / 57) < 0.005 && Math.abs(band[1] - 1 / 57) < 0.005, JSON.stringify(band))
-  assert.match(await page.$eval('.lod-band', (e) => e.textContent), /已学会 1 节，已编写 1 节，共 57 节/)
+  assert.match(await page.$eval('.lod-band', (e) => e.textContent), /已学会 1 节，已编写 1 \/ 57 节/)
   assert.doesNotMatch(await page.$eval('.lod-band', (e) => e.textContent), /个知识点/)
   await page.evaluate(() => (location.hash = '#/computer-networks'))
   await page.waitForSelector('.lod-toc-row.is-done')
   assert.equal(await page.$eval('.lod-toc-row.is-done .lod-toc-right', (e) => e.textContent), '已学会')
-  assert.match(await page.$eval('.lod-meta', (e) => e.textContent), /学习进度已学会 1 节，已编写 1 节，共 57 节/)
+  assert.match(await page.$eval('.lod-meta', (e) => e.textContent), /学习进度已学会 1 节，已编写 1 \/ 57 节/)
   await page.evaluate(() => (location.hash = '#/'))
   await page.waitForSelector('.lod-grid-cell.is-learned')
   assert.ok((await opacity('.lod-grid-cell.is-learned')) > oWritten)

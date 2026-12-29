@@ -23,6 +23,7 @@ learn-on-demand is an [Agent Skill](https://docs.claude.com/en/docs/agents-and-t
 - It finds which **course** and **section** the question belongs to. New courses start from the full outline of an authoritative textbook, such as Kurose & Ross for computer networks.
 - If the section already covers it and you still didn't get it, the agent **rewrites that passage** so a first-time reader would understand. It does not append a Q&A at the bottom.
 - If the question is really about a prerequisite, the agent writes the prerequisite section and links to it.
+- If you point out a mistake in the book, the agent verifies it, **corrects the text itself**, and files your remark as an erratum under the question it belongs to.
 - It commits every change to *your* Git repository. The reader website shows what changed since you last read, in VS Code style.
 
 The book is written for one reader: you. A reader profile records your background and how you like things explained. That personalisation is the whole point.

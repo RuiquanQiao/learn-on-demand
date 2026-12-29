@@ -51,11 +51,11 @@ test('本地版与线上版是同一个文件', () => {
 
 test('各类页面打开无脚本错误，标题正确', async () => {
   const cases = [
-    ['#/', '全部课程 | 按需学习'],
-    ['#/computer-networks', '计算机网络 | 按需学习'],
-    ['#/computer-networks/security', '第 8 章 计算机网络中的安全 | 按需学习'],
-    [VPN, '8.7 网络层安全：IPsec 和虚拟专用网 | 按需学习'],
-    ['#/computer-networks/nope', '未找到此页面 | 按需学习'],
+    ['#/', '全部课程 | 辑知'],
+    ['#/computer-networks', '计算机网络 | 辑知'],
+    ['#/computer-networks/security', '第 8 章 计算机网络中的安全 | 辑知'],
+    [VPN, '8.7 网络层安全：IPsec 和虚拟专用网 | 辑知'],
+    ['#/computer-networks/nope', '未找到此页面 | 辑知'],
   ]
   for (const [hash, title] of cases) {
     const { page, errors } = await open(hash)
@@ -351,7 +351,7 @@ test('阅读设置：选择配色、字体、字号后立即生效，字体按�
   assert.match(await page.$eval('.lod-settings', (e) => e.textContent), /本课程为思源黑体/)
   const pick = (name, i) => page.$$eval(`.lod-settings input[name="${name}"]`, (els, i) => els[i].click(), i)
   await pick('scheme', 2) // 靛蓝与琥珀
-  await pick('font', 1) // 思源宋体
+  await pick('font', 2) // 思源宋体
   await pick('size', 3) // 特大
   await until(page, () => document.querySelector('style[data-lod-font="song"]'))
   let st = await htmlState(page)
@@ -391,7 +391,7 @@ test('阅读设置：选择配色、字体、字号后立即生效，字体按�
 test('阅读设置：四种字体文件都能加载；窄屏下面板不超出屏幕', async () => {
   const { page, errors } = await open(VPN, { width: 375, height: 812 })
   await page.click('.lod-set-btn')
-  for (const [i, key] of [[1, 'song'], [2, 'kai'], [3, 'hei'], [4, 'cmu']]) {
+  for (const [i, key] of [[1, 'hei'], [2, 'song'], [3, 'kai'], [4, 'cmu']]) {
     await page.$$eval('.lod-settings input[name="font"]', (els, i) => els[i].click(), i)
     await until(page, (k) => document.querySelector(`style[data-lod-font="${k}"]`), key)
   }
@@ -410,8 +410,9 @@ test('阅读设置：面板滚动到中间时，标题行上方与两侧不露�
   const { page } = await open(VPN, { width: 390, height: 600 })
   await page.click('.lod-set-btn')
   const leaks = await page.$eval('.lod-settings', async (panel) => {
-    if (panel.scrollHeight <= panel.clientHeight) return ['面板无需滚动，测试条件不成立']
-    panel.scrollTop = 60
+    const body = panel.querySelector('.lod-set-body')
+    if (body.scrollHeight <= body.clientHeight) return ['面板无需滚动，测试条件不成立']
+    body.scrollTop = 60
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
     const p = panel.getBoundingClientRect()
     const h = panel.querySelector('.lod-set-head').getBoundingClientRect()
@@ -453,17 +454,13 @@ test('不使用浏览器自带外观的组件：无下拉框、无 title 提示�
   await page.close()
 })
 
-test('提示气泡：图标按钮悬停时显示自定义提示；窄屏时只剩图标的按钮也有提示', async () => {
+test('提示气泡：图标按钮悬停时显示自定义提示；窄屏时同样有提示，且不超出屏幕', async () => {
   const { page, errors } = await open(VPN)
   // 状态标签在第二次渲染时才放入正文；等它出现，确保首次渲染后挂上的提示层监听已就绪
   await page.waitForSelector('.lod-kp-chip')
   await page.hover('.lod-set-btn')
   await page.waitForSelector('.lod-tip')
   assert.equal(await page.$eval('.lod-tip', (e) => e.textContent), '阅读设置')
-  // 宽屏时「分享」有文字，不再弹出提示
-  await page.hover('.lod-share-btn')
-  await new Promise((r) => setTimeout(r, 500))
-  assert.equal(await page.$('.lod-tip'), null)
   await page.setViewport({ width: 375, height: 700 })
   await page.mouse.move(0, 300)
   await page.hover('.lod-share-btn')
@@ -479,7 +476,7 @@ test('提示气泡：图标按钮悬停时显示自定义提示；窄屏时只�
     await page.focus('.lod-share-btn')
     await page.waitForSelector('.lod-tip')
   }
-  assert.equal(await page.$eval('.lod-tip', (e) => e.textContent), '分享')
+  assert.equal(await page.$eval('.lod-tip', (e) => e.textContent), '分享与导出')
   const r = await page.$eval('.lod-tip', (e) => e.getBoundingClientRect().toJSON())
   assert.ok(r.left >= 0 && r.right <= 375 && r.top >= 0, JSON.stringify(r))
   assert.deepEqual(errors, [])
@@ -503,7 +500,7 @@ test('课程首页：多条其他参考上下排列，宽屏与窄屏都不超�
   }
 })
 
-test('英文课程：正文 lang 为 en，段首不缩进，两端对齐只拉宽单词间距', async () => {
+test('英文课程：正文 lang 为 en，段首不缩进，左对齐、不断词', async () => {
   const { page } = await open('#/computer-networks/security/ipsec-vpn')
   await page.waitForSelector('.lod-doc p')
   const r = await page.evaluate(() => {
@@ -511,12 +508,12 @@ test('英文课程：正文 lang 为 en，段首不缩进，两端对齐只拉�
     const zh = { lang: doc.getAttribute('lang') }
     doc.lang = 'en' // 示例课程为中文，这里把正文标为英文，检查英文正文的样式
     const p = doc.querySelector('p'), s = getComputedStyle(p)
-    return { zh, indent: s.textIndent, hyphens: s.hyphens, justify: s.textJustify }
+    return { zh, indent: s.textIndent, hyphens: s.hyphens, align: s.textAlign }
   })
   assert.equal(r.zh.lang, null, '中文课程不设 lang，沿用页面的 zh-CN')
   assert.equal(r.indent, '0px')
-  assert.equal(r.hyphens, 'auto')
-  assert.equal(r.justify, 'inter-word')
+  assert.equal(r.hyphens, 'manual')
+  assert.equal(r.align, 'left')
   await page.close()
 })
 
@@ -706,4 +703,62 @@ test('搜索：某门课程的正文无法加载时，仍按标题搜索并提�
   await until(page, () => !document.querySelector('.lod-search-status') && document.querySelector('.lod-search-item'))
   await page.close()
   fs.rmSync(copy, { recursive: true, force: true })
+})
+
+test('正文：公式、长代码前的词距不被拉开（各种宽度与英文正文）', async () => {
+  for (const [width, lang] of [[1440, null], [1100, 'en'], [768, 'en'], [375, null], [375, 'en']]) {
+    const { page } = await open(VPN, { width })
+    await page.waitForSelector('.lod-doc p')
+    const wide = await page.evaluate((lang) => {
+      const doc = document.querySelector('.lod-doc')
+      if (lang) doc.lang = lang
+      // 行末放不下的长公式会整个移到下一行，两端对齐时上一行的词距随之拉大：在每段中插入一个这样的公式
+      for (const p of doc.querySelectorAll('p')) p.insertAdjacentHTML('beforeend', ' as we can see here from the long result <span style="display:inline-block;width:250px">x</span> follows')
+      const out = []
+      const walk = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT)
+      const range = document.createRange()
+      for (let n; (n = walk.nextNode()); ) {
+        if (n.parentElement.closest('pre, svg, mjx-container, table')) continue
+        const size = parseFloat(getComputedStyle(n.parentElement).fontSize)
+        for (const m of n.data.matchAll(/(?<=\S) (?=\S)/g)) {
+          range.setStart(n, m.index)
+          range.setEnd(n, m.index + 1)
+          const w = range.getBoundingClientRect().width
+          if (w > size * 0.5) out.push(`${Math.round(w)}px：${n.data.slice(Math.max(0, m.index - 12), m.index + 12)}`)
+        }
+      }
+      return out
+    }, lang)
+    assert.deepEqual(wide.slice(0, 5), [], `宽 ${width}${lang ? ' ' + lang : ''}`)
+    await page.close()
+  }
+})
+
+test('正文：长公式供读屏使用的隐藏部分不把手机上的整页撑宽', async () => {
+  const { page } = await open(VPN, { width: 390, height: 844 })
+  const r = await page.evaluate(() => {
+    const p = document.querySelector('.lod-doc p')
+    const text = 'x+'.repeat(60) + 'x'
+    p.insertAdjacentHTML(
+      'beforeend',
+      `<mjx-container class="MathJax" jax="SVG"><svg width="20ex" height="2ex"></svg><mjx-assistive-mml unselectable="on" display="inline"><math><mrow>${text.replace(/x|\+/g, (c) => (c === 'x' ? '<mi>x</mi>' : '<mo>+</mo>'))}</mrow></math></mjx-assistive-mml></mjx-container>`,
+    )
+    return { sw: document.documentElement.scrollWidth, w: document.documentElement.clientWidth }
+  })
+  assert.equal(r.sw, r.w)
+  await page.close()
+})
+
+test('三线表：上、中、下三条线等长；窄屏时整页不横向滚动', async () => {
+  for (const width of [1440, 768, 375]) {
+    const { page } = await open(VPN, { width })
+    const r = await page.evaluate(() => ({
+      gaps: [...document.querySelectorAll('.lod-doc table')].map((t) => Math.round(t.scrollWidth - t.querySelector('thead tr').getBoundingClientRect().width)),
+      sw: document.documentElement.scrollWidth > innerWidth,
+    }))
+    assert.ok(r.gaps.length > 0)
+    assert.ok(r.gaps.every((g) => Math.abs(g) <= 1), `宽 ${width}：${r.gaps}`)
+    assert.equal(r.sw, false)
+    await page.close()
+  }
 })

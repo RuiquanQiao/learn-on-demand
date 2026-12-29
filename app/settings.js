@@ -5,17 +5,17 @@ import { useEffect, useState } from 'react'
 const KEY = 'lod-settings'
 
 export const SCHEMES = [
-  { value: 'course', label: '跟随课程', note: '使用每门课程自己的主题色' },
-  { value: 'green', label: '墨绿', note: '绿色为主色，学会为绿色，正在学为琥珀色' },
-  { value: 'indigo', label: '靛蓝与琥珀', note: '靛蓝为主色，琥珀色用于今日成果等奖励信息' },
-  { value: 'mono', label: '黑白', note: '纯黑白的 LaTeX 风格' },
+  { value: 'course', label: '跟随课程' },
+  { value: 'green', label: '墨绿', swatch: ['#1f6b52', '#e9f3ee'] },
+  { value: 'indigo', label: '靛蓝与琥珀', swatch: ['#3346b8', '#d48806'] },
+  { value: 'mono', label: '黑白', swatch: ['#000000', '#ffffff'] },
 ]
 export const FONTS = [
-  { value: 'course', label: '跟随课程', note: '使用每门课程自己的正文字体' },
-  { value: 'song', label: '思源宋体', note: '书本感，与公式风格协调' },
-  { value: 'kai', label: '霞鹜文楷', note: '手写感，亲切' },
-  { value: 'hei', label: '思源黑体', note: '无衬线，屏幕上最清晰' },
-  { value: 'cmu', label: 'Computer Modern', note: 'LaTeX 原貌，笔画较细' },
+  { value: 'course', label: '跟随课程', note: '各课程自有的字体' },
+  { value: 'hei', label: '思源黑体', note: '无衬线，屏幕显示最清晰' },
+  { value: 'song', label: '思源宋体', note: '衬线，近似印刷书籍' },
+  { value: 'kai', label: '霞鹜文楷', note: '手写风格' },
+  { value: 'cmu', label: 'Computer Modern', note: 'LaTeX 默认字体' },
 ]
 export const SIZES = [
   { value: 16, label: '小' },

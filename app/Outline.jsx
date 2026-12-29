@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { href } from './route.js'
 import { KpDot } from './Progress.jsx'
+import { IconCaret } from './icons.jsx'
 import { visibleHeadings } from '../lib/outline.mjs'
 
 /** 滚动时找出当前正在阅读的小标题。 */
@@ -86,9 +87,7 @@ export function OutlineDropdown({ route, outline }) {
     <div className="lod-outline-dd" ref={ref}>
       <button type="button" className="lod-outline-dd-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
         本节目录
-        <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d={open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} />
-        </svg>
+        <IconCaret open={open} />
       </button>
       {open && (
         <div className="lod-outline-dd-panel">

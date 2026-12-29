@@ -8,6 +8,9 @@ import { useProgress, setPointStatus } from './progress-store.js'
 import { statusOf, dayKey } from '../lib/progress.mjs'
 import { askedQuestions } from '../lib/footprint.mjs'
 import { startsPart } from '../lib/export.mjs'
+import Clamp from './Clamp.jsx'
+import { IconArrow } from './icons.jsx'
+import { TAGLINE } from './brand.js'
 import content from 'virtual:lod-content'
 
 // 原问题 → 问题页：节末的提问记录中，有综合解答的提问给出入口
@@ -62,14 +65,12 @@ const writtenIn = (ch) => ch.sections.filter((s) => s.status === 'written').leng
 export function Gallery({ courses }) {
   const written = courses.reduce((n, c) => n + c.stats.written, 0)
   return (
-    <div className="lod-page lod-gallery">
+    <div className="lod-page lod-index lod-gallery">
       <header className="lod-page-head">
         <h1>全部课程</h1>
-        {courses.length > 0 && (
-          <p className="lod-page-sub">
-            共 {courses.length} 门课程，已编写 {written} 节
-          </p>
-        )}
+        <p className="lod-page-sub">
+          {TAGLINE}。{courses.length > 0 && `共 ${courses.length} 门课程，已编写 ${written} 节。`}
+        </p>
         {courses.length > 0 && (
           <p className="lod-gallery-legend">
             <LevelLegend />
@@ -89,7 +90,7 @@ export function Gallery({ courses }) {
                   <span className="lod-card-title">{c.title}</span>
                 </span>
                 <span className="lod-card-body">
-                  {c.description && <span className="lod-card-desc">{c.description}</span>}
+                  {c.description && <Clamp className="lod-card-desc" text={c.description} lines={3} toggle={false} />}
                   <span className="lod-card-meta">
                     <span>
                       <LevelText course={c} />
@@ -253,10 +254,12 @@ export function SectionPage({ course, chapter, section, html }) {
                 {asked.map((q) => (
                   <li key={q.q}>
                     <span className="lod-qmeta">{q.times.map((x) => x.date + (x.action ? `　${x.action}` : '')).join('；')}</span>
-                    <span className="lod-qtext">{q.q}</span>
+                    <span className="lod-qtitle">{q.title || q.q}</span>
+                    {q.title && <span className="lod-qtext">{q.q}</span>}
                     {QPAGE.has(q.q) && (
                       <a className="lod-qpage-link" href={href(QPAGE.get(q.q).route)}>
-                        综合解答：{QPAGE.get(q.q).title}
+                        综合解答
+                        <IconArrow size="note" />
                       </a>
                     )}
                   </li>
@@ -309,12 +312,12 @@ function StubNote({ section }) {
       ) : (
         <>
           <p>本节尚未编写。</p>
-          <p>在 Claude Code 中提出与本节相关的问题后，内容将编写在此处。如已掌握本节内容，可直接标为已掌握，无需编写。</p>
+          <p>在 Claude Code 中提出与本节相关的问题后，内容将编写在此处。如已掌握本节内容，请勾选「已掌握」，无需编写。</p>
         </>
       )}
-      <button type="button" className="lod-btn lod-known-btn" aria-pressed={known} onClick={() => setPointStatus(section.key, known ? null : 'known')}>
+      <button type="button" role="checkbox" className="lod-known-btn" aria-checked={known} onClick={() => setPointStatus(section.key, known ? null : 'known')}>
         <span className="lod-known-mark" aria-hidden="true" />
-        {known ? '取消「已掌握」' : '标为已掌握'}
+        已掌握
       </button>
     </div>
   )

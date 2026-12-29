@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import content, { pageOf } from './content.js'
 import { formerMap, renameRouteKeys } from '../lib/formerly.mjs'
 import { useDismiss } from './Popover.jsx'
+import { IconButton, IconCheck, IconClose, IconHistory } from './icons.jsx'
 
 /* ---------- 状态：当前节的对比设置，顶栏、面板、正文共用 ---------- */
 const SEEN = 'lod-seen'
@@ -73,21 +74,16 @@ export function RevisionButton({ route }) {
   const s = useRevisions(route)
   if (!s.rev) return null
   return (
-    <button
-      type="button"
-      className={`lod-top-btn lod-rev-btn-top${s.unread ? ' has-dot' : ''}`}
+    <IconButton
+      icon={IconHistory}
+      label="修订记录"
+      className="lod-rev-btn-top"
       aria-expanded={s.open}
       aria-controls="lod-rev-panel"
-      data-tip-narrow="修订记录"
       onClick={() => update({ open: !s.open })}
     >
-      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-        <circle cx="12" cy="12" r="8.5" />
-        <path d="M12 7.5V12l3 2" />
-      </svg>
-      <span className="lod-top-btn-text">修订记录</span>
-      {s.unread && <span className="lod-dot" aria-label="有未读修订" />}
-    </button>
+      {s.unread && <span className="lod-dot" role="img" aria-label="有未读修订" />}
+    </IconButton>
   )
 }
 
@@ -108,9 +104,7 @@ export function RevisionPanel({ route }) {
     <aside id="lod-rev-panel" className="lod-rev-panel" ref={ref} aria-label="修订记录">
       <div className="lod-panel-head">
         <span>修订记录</span>
-        <button type="button" className="lod-panel-close" onClick={close}>
-          关闭
-        </button>
+        <IconButton icon={IconClose} label="关闭" className="lod-panel-close" onClick={close} />
       </div>
       <p className="lod-rev-intro">选择一个以往版本，正文中将标出此后的修改。</p>
       <div className="lod-rev-list" role="group" aria-label="对比版本">
@@ -136,14 +130,10 @@ export function RevisionPanel({ route }) {
         })}
       </div>
       {v && v.modified.length > 0 && (
-        <div className="lod-rev-mode" role="group" aria-label="修改的显示方式">
-          <button type="button" aria-pressed={s.mode === 'mark'} onClick={() => update({ mode: 'mark' })}>
-            只标出修改
-          </button>
-          <button type="button" aria-pressed={s.mode === 'old'} onClick={() => update({ mode: 'old' })}>
-            同时显示原文
-          </button>
-        </div>
+        <button type="button" role="switch" className="lod-switch lod-rev-old-switch" aria-checked={s.mode === 'old'} onClick={() => update({ mode: s.mode === 'old' ? 'mark' : 'old' })}>
+          同时显示修改前的原文
+          <span className="lod-switch-track" aria-hidden="true" />
+        </button>
       )}
       {v && (
         <p className="lod-rev-legend" aria-hidden="true">
@@ -171,12 +161,8 @@ export function RevisionNotice({ route }) {
       <span>
         本节自上次阅读后有 {total(v)} 处修改{s.base === s.lastRead ? '，已在正文中标出' : ''}。
       </span>
-      <button type="button" className="lod-link-btn" onClick={() => update({ open: true })}>
-        查看修订记录
-      </button>
-      <button type="button" className="lod-link-btn" onClick={() => markRead(s)}>
-        标为已读
-      </button>
+      <IconButton icon={IconHistory} label="查看修订记录" className="lod-rev-notice-open" onClick={() => update({ open: true })} />
+      <IconButton icon={IconCheck} label="标为已读" className="lod-rev-notice-read" onClick={() => markRead(s)} />
     </p>
   )
 }

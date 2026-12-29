@@ -5,7 +5,8 @@ import { createPortal } from 'react-dom'
 import content from 'virtual:lod-content'
 import { href } from './route.js'
 import { LevelBar, LevelLegend, LevelText } from './Levels.jsx'
-import { ProgressTabs, QuestionItem } from './Footprint.jsx'
+import { QuestionItem } from './Footprint.jsx'
+import { ICON_SIZE, IconCaret, IconExport, IconImport, IconArrow } from './icons.jsx'
 import { questionTracks } from '../lib/footprint.mjs'
 import { useProgress, setPointStatus, exportProgress, importProgress } from './progress-store.js'
 import {
@@ -46,7 +47,7 @@ export function Toaster() {
   if (!toast || !visible) return null
   return (
     <div className="lod-toast" role="status" key={toast.id}>
-      <svg className="lod-toast-check" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+      <svg className="lod-toast-check" width={ICON_SIZE.toast} height={ICON_SIZE.toast} viewBox="0 0 28 28" aria-hidden="true">
         <circle cx="14" cy="14" r="13" />
         <path d="M8 14.5l4 4 8-9" />
       </svg>
@@ -120,11 +121,7 @@ function KpButton({ route, point, sectionPoints, view }) {
         <i className="lod-kp-chip-dot" aria-hidden="true" />
         {view === 'bar' && <span className="lod-kp-chip-num">{point.num}</span>}
         {view !== 'icon' && <span className="lod-kp-chip-text">{label}</span>}
-        {view !== 'icon' && (
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-            <path d="M2 3.5l3 3 3-3" />
-          </svg>
-        )}
+        {view !== 'icon' && <IconCaret />}
       </button>
       {open && <Menu label={`${point.num} 的学习状态`} items={items} />}
     </span>
@@ -144,7 +141,7 @@ function gutterOf(doc) {
 }
 function modeOf(doc) {
   const g = gutterOf(doc)
-  return g >= GAP + LABEL_W + 8 ? 'label' : g >= GAP + ICON_W + 8 ? 'icon' : 'bar'
+  return g >= GAP + LABEL_W + 8 ? 'label' : g >= GAP + ICON_W + 2 ? 'icon' : 'bar'
 }
 
 /** 副栏读到的位置：副栏下沿往下一点 */
@@ -321,8 +318,7 @@ function DailyChart({ days }) {
           const h = d.n ? Math.max(4, (d.n / max) * (H - 6)) : 0
           const x = i * (bw + gap)
           return (
-            <g key={d.day}>
-              <title>{`${label(d.day)}：${d.n} 个`}</title>
+            <g key={d.day} data-tip={`${label(d.day)}：${d.n} 个`}>
               <rect x={x} y={0} width={bw} height={H} className="lod-chart-hit" />
               {d.n > 0 && <rect x={x} y={H - h} width={bw} height={h} className={i === days.length - 1 ? 'lod-chart-bar is-today' : 'lod-chart-bar'} />}
             </g>
@@ -344,15 +340,18 @@ function OpenQuestions({ progress }) {
   if (!open.length) return null
   return (
     <section className="lod-psec">
-      <h2>待解决的提问</h2>
+      <div className="lod-psec-head">
+        <h2>待解决的提问</h2>
+        <a className="lod-psec-more" href="#/footprint">
+          {open.length > 3 ? `全部 ${open.length} 个` : '学习足迹'}
+          <IconArrow size="note" />
+        </a>
+      </div>
       <ol className="lod-qt-list is-compact">
         {open.slice(0, 3).map((t) => (
           <QuestionItem key={t.key} t={t} compact />
         ))}
       </ol>
-      <p className="lod-qt-all">
-        <a href="#/footprint">{open.length > 3 ? `查看全部 ${open.length} 个待解决的提问` : '在学习足迹中查看各提问引出的节'}</a>
-      </p>
     </section>
   )
 }
@@ -382,10 +381,10 @@ export function ProgressPage() {
   }
 
   return (
-    <div className="lod-page lod-progress">
-      <ProgressTabs current="progress" />
+    <div className="lod-page lod-index lod-progress">
       <header className="lod-page-head">
         <h1>学习概况</h1>
+        <p className="lod-page-sub">今日成果、待解决的提问与各课程的进度。</p>
       </header>
 
       <section className="lod-stats" aria-label="统计">
@@ -414,7 +413,7 @@ export function ProgressPage() {
 
       <section className="lod-psec">
         <h2>学习中</h2>
-        {learning.length ? <PointList items={learning} /> : <p className="lod-muted">暂无学习中的知识点。在节内知识点末尾选择「学习中」后，将列在此处。</p>}
+        {learning.length ? <PointList items={learning} /> : <p className="lod-muted">暂无学习中的知识点。在节页面的知识点旁将状态设为「学习中」后，将列在此处。</p>}
       </section>
 
       <section className="lod-psec">
@@ -449,10 +448,12 @@ export function ProgressPage() {
         <p className="lod-muted">学习记录保存在当前浏览器中，不同浏览器、不同设备之间互不相通。更换浏览器或清除浏览器数据之前，请先导出备份；导入时与现有记录合并，不会覆盖。</p>
         <div className="lod-backup">
           <button type="button" className="lod-btn" onClick={exportProgress}>
-            导出学习记录
+            <IconExport size="text" />
+            导出
           </button>
           <button type="button" className="lod-btn" onClick={() => fileRef.current.click()}>
-            导入学习记录
+            <IconImport size="text" />
+            导入
           </button>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={onImport} />
         </div>

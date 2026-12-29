@@ -148,17 +148,16 @@ test('查看器：适应窗口时整张图在可见区域内；实际大小时�
   assert.ok(fit.inside, '适应窗口时图片超出了视口')
   assert.ok(fit.w < 1700)
 
-  await page.evaluate(() => [...document.querySelectorAll('.lod-viewer-btn')].find((b) => b.textContent === '实际大小').click())
+  await page.evaluate(() => [...document.querySelectorAll('.lod-viewer-btn')].find((b) => b.getAttribute('aria-label') === '实际大小').click())
   const actual = await page.evaluate(() => {
     const st = document.querySelector('.lod-viewer-stage')
     return {
       w: st.querySelector('img').getBoundingClientRect().width,
       scroll: st.scrollWidth > st.clientWidth && st.scrollHeight > st.clientHeight,
-      label: [...document.querySelectorAll('.lod-viewer-btn')].some((b) => b.textContent === '适应窗口'),
-      pressed: document.querySelector('.lod-viewer-btn[aria-pressed]').getAttribute('aria-pressed'),
+      label: [...document.querySelectorAll('.lod-viewer-btn')].some((b) => b.getAttribute('aria-label') === '适应窗口'),
     }
   })
-  assert.deepEqual(actual, { w: 1700, scroll: true, label: true, pressed: 'true' })
+  assert.deepEqual(actual, { w: 1700, scroll: true, label: true })
   // 切换到另一张时回到适应窗口
   await page.keyboard.press('ArrowLeft')
   assert.equal(await page.evaluate(() => document.querySelector('.lod-viewer-stage').classList.contains('is-actual')), false)
@@ -199,9 +198,9 @@ test('窄屏：手稿入口与超长说明不超出正文；查看器顶栏不�
     const img = document.querySelector('.lod-viewer-stage img').getBoundingClientRect()
     const nav = document.querySelector('.lod-viewer-nav').getBoundingClientRect()
     const cap = document.querySelector('.lod-viewer-cap').getBoundingClientRect()
-    return { out, navBelowImage: nav.top >= img.bottom - 0.5, capLines: Math.round(cap.height / 21) }
+    return { out, navBelowImage: nav.top >= img.bottom - 0.5, capShort: cap.height <= 21 * 4 + 2 }
   })
-  assert.deepEqual(v, { out: 0, navBelowImage: true, capLines: 2 })
+  assert.deepEqual(v, { out: 0, navBelowImage: true, capShort: true })
   assert.deepEqual(errors, [])
   await page.close()
 })

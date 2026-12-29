@@ -12,7 +12,14 @@ export function useCourseLevels(course) {
 
 /** 进度的文字说明 */
 export function LevelText({ course }) {
-  return <>{levelText(useCourseLevels(course))}</>
+  // 两部分各自不折行，放不下时在逗号之后换行
+  const parts = levelText(useCourseLevels(course)).split('，')
+  return parts.map((p, i) => (
+    <span key={i} className="lod-level-part">
+      {p}
+      {i < parts.length - 1 && '，'}
+    </span>
+  ))
 }
 
 /** 三段进度条：按节计算，一节中学会的知识点比例折算为点亮的部分 */

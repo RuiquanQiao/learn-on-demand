@@ -1,5 +1,14 @@
 // 自定义弹出层：菜单与提示气泡。全站不使用浏览器自带的下拉框与 title 提示，统一用这里的组件。
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { IconCheck } from './icons.jsx'
+
+/** 打开覆盖整个窗口的界面时锁住页面滚动，并补上滚动条的宽度；返回解除锁定的函数 */
+export function lockScroll() {
+  const el = document.documentElement
+  el.style.setProperty('--scrollbar', `${innerWidth - document.body.getBoundingClientRect().width}px`)
+  el.classList.add('lod-noscroll')
+  return () => el.classList.remove('lod-noscroll')
+}
 
 /**
  * 打开时：点击别处或按 Esc 关闭；Esc 关闭后焦点回到触发按钮。
@@ -78,9 +87,9 @@ export function Menu({ label, items, align = 'left', className = '' }) {
               {it.note && <span className="lod-menu-note">{it.note}</span>}
             </span>
             {radio && it.checked && (
-              <svg className="lod-menu-check" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <path d="M3.5 8.5l3 3 6-7" />
-              </svg>
+              <span className="lod-menu-check">
+                <IconCheck size="note" />
+              </span>
             )}
           </button>
         ),
@@ -93,8 +102,6 @@ export function Menu({ label, items, align = 'left', className = '' }) {
  * 提示气泡：给元素加 data-tip="文字"，鼠标悬停或键盘聚焦时在元素上方显示（空间不足时在下方）。
  * 全站只挂一个，取代浏览器自带的 title 提示。
  */
-export const NARROW = 640
-
 export function TipLayer() {
   const [tip, setTip] = useState(null)
   const ref = useRef(null)
@@ -102,14 +109,14 @@ export function TipLayer() {
     let timer = 0
     let target = null
     const show = (e) => {
-      // data-tip-narrow：只在窄屏（按钮只剩图标）时显示
-      const el = e.target.closest?.('[data-tip], [data-tip-narrow]')
+      const el = e.target.closest?.('[data-tip]')
       // 点击后由脚本移入的焦点（如打开查看器时聚焦关闭按钮）不显示提示；用键盘移入时才显示
       if (e.type === 'focusin' && el && !el.matches(':focus-visible')) return
-      const text = el && (el.dataset.tip || (innerWidth <= NARROW ? el.dataset.tipNarrow : ''))
+      const text = el && el.dataset.tip
       if (el === target && text) return
       clearTimeout(timer)
-      target = text && el.getAttribute('aria-expanded') !== 'true' ? el : null
+      // 按钮的菜单或面板已打开时不显示提示，以免盖住它；文字末尾的收起按钮照常显示
+      target = text && !el.matches('[aria-expanded="true"]:not(.is-inline)') ? el : null
       if (!target) return setTip(null)
       timer = setTimeout(() => setTip({ text, rect: el.getBoundingClientRect() }), e.type === 'focusin' ? 0 : 350)
     }

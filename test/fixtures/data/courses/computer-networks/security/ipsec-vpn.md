@@ -11,6 +11,7 @@ refs:
 questions:
   - date: 2026-12-06
     q: "VPN 是什么，它是怎么让我在校外访问学校内网的？（搭建本工具时的示例问题）"
+    title: VPN 的作用与校外访问内网的原理
     action: 补写
   - date: 2026-12-09
     q: "VPN 是什么，它是怎么让我在校外访问学校内网的？（搭建本工具时的示例问题）"
@@ -24,6 +25,14 @@ questions:
     action: 修订
     kind: question
     step: 2
+    at: ipsec-overview
+  - date: 2026-12-11
+    q: "这里写外层首部由源主机填写，不对吧？源主机并不知道网关的存在，应当由网关填写。"
+    title: 隧道模式外层首部的填写者
+    action: 修订
+    kind: question
+    follows: "隧道模式下外层 IP 首部与内层 IP 首部分别由谁填写？抓包看到的 ESP 载荷为什么无法解读？示例抓包文件 capture-ipsec-tunnel-mode-esp-sa-0x0000c0ffee-from-campus-gateway-to-laptop.pcapng"
+    correction: true
     at: ipsec-overview
 ---
 

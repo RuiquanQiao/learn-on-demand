@@ -1,12 +1,13 @@
 // 学习足迹（#/footprint）：提问追踪 + 版图回放 + 学习日志。
 // 三个层次与全站的三级亮度一致：新增（涉猎，最暗）→ 编写（深入，较亮）→ 学会（最亮）。
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import content from 'virtual:lod-content'
 import { href } from './route.js'
 import { useProgress, setPointStatus } from './progress-store.js'
 import { dayKey } from '../lib/progress.mjs'
 import { journal, snapshot, dayRange, totals, courseStart, courseStartAt, replayFrames, endOfDay, questionTracks } from '../lib/footprint.mjs'
-import { IconChevron } from './icons.jsx'
+import { IconButton, IconChevron, IconCaret, IconPlay, IconPause, IconArrow } from './icons.jsx'
+import Clamp from './Clamp.jsx'
 import { Menu, useDismiss } from './Popover.jsx'
 
 const WEEK = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
@@ -98,17 +99,6 @@ function Timeline({ days, index, pos = index, onChange, acts }) {
   )
 }
 
-const IconPlay = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M7 4.5v15l12.5-7.5z" fill="currentColor" />
-  </svg>
-)
-const IconPause = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" fill="currentColor" />
-  </svg>
-)
-
 function stateText(snap) {
   let seen = 0
   let written = 0
@@ -183,10 +173,7 @@ function MapPanel({ entries, progress, today }) {
         ))}
       </ul>
       <div className="lod-fp-controls">
-        <button type="button" className="lod-btn lod-fp-play" onClick={play} aria-pressed={playing}>
-          {playing ? <IconPause /> : <IconPlay />}
-          {playing ? '暂停' : '回放'}
-        </button>
+        <IconButton icon={playing ? IconPause : IconPlay} label={playing ? '暂停回放' : '回放'} className="lod-fp-play" aria-pressed={playing} onClick={play} />
         <div className="lod-fp-scale">
           <Timeline
             days={days}
@@ -265,9 +252,7 @@ function QuestionStatus({ t }) {
       >
         <i className="lod-kp-chip-dot" aria-hidden="true" />
         <span className="lod-kp-chip-text">{QSTATE[t.status]}</span>
-        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-          <path d="M2 3.5l3 3 3-3" />
-        </svg>
+        <IconCaret />
       </button>
       {open && <Menu label="提问的状态" items={items} />}
     </span>
@@ -297,35 +282,46 @@ export function QuestionPath({ places, label }) {
   )
 }
 
-/** 提问原话：超过两行时只显示前两行，可展开全文（读者的问题可能很长） */
-export function QuestionText({ text, className = '', as: Tag = 'p' }) {
-  const ref = useRef(null)
-  const [open, setOpen] = useState(false)
-  const [long, setLong] = useState(false)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el || open) return undefined
-    const measure = () => setLong(el.scrollHeight > el.clientHeight + 1)
-    measure()
-    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
-    ro?.observe(el)
-    return () => ro?.disconnect()
-  }, [text, open])
+/** 读者的原话：显示在标题之下；没有标题的提问（旧记录）以原话为标题，不再重复 */
+function Asked({ q, title }) {
+  return title && title !== q ? <Clamp className="lod-qask" text={q} /> : null
+}
+/** 提问的标题；没有标题时以原话代替，过长则折叠 */
+const QuestionTitle = ({ q, title, className }) => <Clamp className={className} text={title || q} lines={title ? 3 : 2} />
+
+/** 归入一个提问的追问与勘误：各自的标题、原话，以及因此新增或修订的知识点 */
+function Follows({ items }) {
   return (
-    <div className="lod-qclamp">
-      <Tag ref={ref} className={`${className} lod-qclamp-text${open ? '' : ' is-clamped'}`}>
-        {text}
-      </Tag>
-      {(long || open) && (
-        <button type="button" className="lod-fp-more lod-qclamp-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? '收起' : '展开全文'}
-        </button>
-      )}
-    </div>
+    <ul className="lod-qt-follow" aria-label="追问与勘误">
+      {items.map((f) => (
+        <li key={f.q}>
+          <div className="lod-qt-fhead">
+            <span className={`lod-qt-role is-${f.correction ? 'correction' : 'follow'}`}>{f.correction ? '勘误' : '追问'}</span>
+            <b>{f.title || f.q}</b>
+            <span className="lod-qt-fday">{md(f.date)}</span>
+          </div>
+          <Asked q={f.q} title={f.title} />
+          <p className="lod-qt-fplaces">
+            {f.correction ? '已更正：' : '解答：'}
+            {f.places.map((p, k) => (
+              <span key={p.route}>
+                {k > 0 && '、'}
+                <a href={href(p.route, p.at)}>{placeName(p)}</a>
+              </span>
+            ))}
+          </p>
+        </li>
+      ))}
+    </ul>
   )
 }
+/** 链接文字：写了 at 时用知识点的编号与名称，否则用节的 */
+function placeName(p) {
+  const pt = p.at && (p.section.points || []).find((x) => x.id === p.at)
+  return pt ? `${pt.num ? pt.num + ' ' : ''}${pt.text}` : `${p.section.number ? p.section.number + ' ' : ''}${p.section.title}`
+}
 
-/** 一个提问：原话、状态、引出的各节（按学习顺序）；compact 时只读（学习概况页），不列各节，给出下一节入口 */
+/** 一个提问：标题、原话、状态、追问与勘误、引出的各节（按学习顺序）；compact 时只读（学习概况页），只有标题，不列原话与各节，给出下一节入口 */
 export function QuestionItem({ t, compact = false }) {
   const meta = [`${md(t.date)}提问` + (t.days > 0 && t.status !== 'resolved' ? `，已过 ${t.days} 天` : '')]
   if (t.status === 'resolved') meta.push(t.manual ? `${md(t.resolvedOn)}标为已解决` : `${md(t.resolvedOn)}全部学会`)
@@ -336,16 +332,19 @@ export function QuestionItem({ t, compact = false }) {
     <li className={`lod-qt-item is-${t.status}`}>
       <span className="lod-qt-mark" aria-hidden="true" />
       <div className="lod-qt-body">
-        <QuestionText className="lod-qt-q" text={t.q} />
+        <QuestionTitle className="lod-qt-q" q={t.q} title={t.title} />
+        {!compact && <Asked q={t.q} title={t.title} />}
         <div className="lod-qt-meta">
           {!compact && <QuestionStatus t={t} />}
           <span>{meta.join('；')}</span>
           {compact && first && (
             <a className="lod-qt-go" href={href(first.route, first.at)}>
-              继续学习：{first.role === 'summary' ? '综合解答' : first.section.number} {first.section.title}
+              <IconArrow size="note" />
+              {first.role === 'summary' ? '综合解答' : `${first.section.number} ${first.section.title}`}
             </a>
           )}
         </div>
+        {!compact && t.follows.length > 0 && <Follows items={t.follows} />}
         {!compact && t.places.length > 0 && <QuestionPath places={t.places} label="引出的各节，按学习顺序排列" />}
       </div>
     </li>
@@ -358,9 +357,10 @@ function QuestionGroup({ id, title, tracks }) {
   if (!tracks.length) return null
   return (
     <div className="lod-qt-group">
-      <button type="button" className="lod-fp-more lod-qt-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+      <button type="button" className="lod-qt-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         <IconChevron open={open} />
-        {title}（{tracks.length}）
+        {title}
+        <span>{tracks.length} 个</span>
       </button>
       {open && (
         <ol className="lod-qt-list" id={id}>
@@ -413,10 +413,9 @@ function Row({ level, label, summary, children }) {
       <div className="lod-fp-sum">
         {summary}
         {children && (
-          <button type="button" className="lod-fp-more" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-            <IconChevron open={open} />
-            {open ? '收起' : '明细'}
-          </button>
+          <IconButton inline className="lod-fp-toggle" label={open ? `收起${label}明细` : `查看${label}明细`} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+            <IconCaret open={open} />
+          </IconButton>
         )}
         {children && open && (
           <div className="lod-fp-detail" id={id}>
@@ -550,7 +549,8 @@ function Day({ e }) {
           <ol className="lod-fp-qs">
             {e.questions.map((q, k) => (
               <li key={k}>
-                <QuestionText as="span" className="lod-fp-qtext" text={q.q} />
+                <QuestionTitle className="lod-fp-qtext" q={q.q} title={q.title} />
+                <Asked q={q.q} title={q.title} />
                 {q.places.map((it) => (
                   <a key={it.route} href={href(it.route)} className="lod-fp-qwhere">
                     {it.section.number}　{it.section.title}
@@ -603,7 +603,7 @@ function Day({ e }) {
           <ul className="lod-fp-qs">
             {e.resolved.map((t) => (
               <li key={t.key}>
-                <QuestionText as="span" className="lod-fp-qtext" text={t.q} />
+                <QuestionTitle className="lod-fp-qtext" q={t.q} title={t.title} />
               </li>
             ))}
           </ul>
@@ -662,20 +662,6 @@ function groupBy(items) {
   return [...m.values()]
 }
 
-/** 学习概况与学习足迹之间的切换（窄屏顶栏放不下两个入口时，靠它互相到达） */
-export function ProgressTabs({ current }) {
-  return (
-    <nav className="lod-ptabs" aria-label="学习记录">
-      <a href="#/progress" className={current === 'progress' ? 'is-current' : undefined} aria-current={current === 'progress' ? 'page' : undefined}>
-        学习概况
-      </a>
-      <a href="#/footprint" className={current === 'footprint' ? 'is-current' : undefined} aria-current={current === 'footprint' ? 'page' : undefined}>
-        学习足迹
-      </a>
-    </nav>
-  )
-}
-
 export function FootprintPage() {
   const progress = useProgress()
   const today = dayKey(new Date())
@@ -683,8 +669,7 @@ export function FootprintPage() {
   const t = totals(content.courses, progress, today)
   const tracks = useMemo(() => questionTracks(content.courses, progress, today, content.questions), [progress, today])
   return (
-    <div className="lod-page lod-footprint">
-      <ProgressTabs current="footprint" />
+    <div className="lod-page lod-index lod-footprint">
       <header className="lod-page-head">
         <h1>学习足迹</h1>
         {t.courses > 0 && (
