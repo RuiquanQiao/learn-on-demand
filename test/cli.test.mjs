@@ -1,4 +1,5 @@
 // 命令行：lod init 新建的学习数据目录可以直接 npm install、构建与发布
+import './zh.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -58,4 +59,18 @@ test('lod check：数据目录中的 skill 副本过期或缺失时给出提醒�
   const out = check() // 退出码为 0，否则 execFileSync 会抛出
   assert.match(out, /提醒：数据目录中的 skill 副本与已安装的 learn-on-demand 不一致/)
   assert.match(out, /通过：/)
+})
+
+test('lod init --lang en：配置记下语言，画像与输出均为英文；不合格式的语言报错', () => {
+  const home = tmpDir()
+  const { LOD_LANG, ...rest } = process.env
+  const env = { ...rest, USERPROFILE: home, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), LOD_GLOBAL_CONFIG: path.join(home, 'config.json') }
+  const dir = path.join(home, 'book')
+  const init = (lang, d) => execFileSync(process.execPath, ['bin/lod.mjs', 'init', d, '--lang', lang], { encoding: 'utf8', env, stdio: 'pipe' })
+  const out = init('en', dir)
+  assert.match(out, /Learning data directory created/)
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'lod.config.json'), 'utf8')).lang, 'en')
+  for (const f of ['profile.md', 'package.json', '.github/workflows/pages.yml']) assert.doesNotMatch(fs.readFileSync(path.join(dir, f), 'utf8'), /[一-龥]/, f)
+  assert.doesNotMatch(out, /[一-龥]/)
+  assert.throws(() => init('english!', path.join(home, 'x')))
 })

@@ -1,368 +1,385 @@
 ---
 name: learn-on-demand
-description: 把用户的知识性提问编进用户的个人教科书（学习数据目录中的课程），而不是只在对话里回答。在任何项目文件夹中，用户问概念、原理或背景知识（"X 是什么""为什么 Y""这段没看懂""再讲讲 Z""面试会怎么问 W"），或追问刚写进教科书的内容时使用。用户要求排查或修改当前项目的代码时不使用。先定位问题属于哪门课、哪一节，再决定修订原文、补写空节或新增一节；课程不存在时先按权威教材搭好完整大纲。
+description: Files the user's knowledge questions into their personal textbook (courses in a learning data directory) instead of only answering in chat. Works in any language. Use in any project folder when the user asks about a concept, principle or background knowledge ("what is X", "why Y", "I don't follow this part", "explain Z again", "how would an interviewer ask W"), or follows up on something just written into the textbook. Also triggers on Chinese questions such as "X 是什么""为什么 Y""这段没看懂""再讲讲 Z""面试会怎么问 W". Do not use when the user wants the current project's code debugged or changed. First locate the course and section the question belongs to, then revise the text, write a planned section, or add a section; if the course does not exist, first build its full outline from an authoritative textbook.
 ---
 
-# learn-on-demand：把提问编进个人教科书
+# learn-on-demand: file questions into a personal textbook
 
-用户在任何文件夹里提问，知识都归档到同一本教科书里：**学习数据目录**（通常是用户自己的 Git 仓库）。你的角色是**这本书的作者兼编辑**，不是问答机器人：每个问题都是一次读者反馈，任务是让书变好，而不是在书后堆一条答复。**不要让用户打开 localhost 或运行任何命令来看结果。**
+The user asks questions in any folder, and the knowledge goes into one textbook: the **learning data directory** (usually the user's own Git repository). You are **the author and editor of this book**, not a Q&A bot. Every question is reader feedback; the task is to make the book better, not to pile answers at the back. **Never ask the user to open localhost or run a command to see the result.**
 
-## 第零步：找到学习数据目录
+## Languages
 
-1. 读全局配置 `~/.config/learn-on-demand/config.json`（Windows 为 `%USERPROFILE%\.config\learn-on-demand\config.json`），其中 `data` 是数据目录。当前文件夹或其上级中有 `lod.config.json` 时，以该文件夹为准。
-2. 以下所有命令都在数据目录中运行（`cd <数据目录>` 后执行 `npx lod …`；该目录的 `package.json` 依赖本工具）。若提示找不到 `lod`，先在数据目录运行 `npm install`。
-3. 找不到数据目录时，说明情况并请用户确认存放位置（建议 `~/learning`，并建为用户自己的私有 Git 仓库），然后运行 `npx --yes github:RuiquanQiao/learn-on-demand init <目录>` 新建并登记；新建后请用户补充 `profile.md`。
-4. 读数据目录中的 `profile.md`（读者画像）：写作深浅、例子与类比的取材以此为准。对话中读者说明了新的背景、目标或偏好时，补进 `profile.md`。
+Four things have a language, and they are independent:
 
-当前所在的项目文件夹只是提问的入口：**不在其中写任何文件，也不在其中提交**。提问涉及当前项目时，可以读项目代码来理解问题的上下文，并用它作为书中的例子（不写入项目的私密信息，如密钥、内部网址、他人姓名）。
+| What | Which language |
+| --- | --- |
+| Your reply in chat | The language of the user's question |
+| The text of a course (body, headings, section titles) | The course's `lang` in its `index.md`; without `lang`, the reader's language |
+| Question titles (`questions[].title`), question pages, `goals`, `profile.md` | The reader's language |
+| The interface of the website | Chosen by the reader in the site; not your concern |
 
-## 第一步：定位
+**The reader's language** is `lang` in `lod.config.json`. When it is missing, use the language `profile.md` is written in, or else the language the user asks in, and add `lang` to `lod.config.json` (a language tag such as `en`, `zh`, `ja`). Never change the language of an existing course or rewrite existing titles because of this rule. The examples below mix English and Chinese only to show that any language works.
 
-1. `npx lod outline` 列出已有课程；`npx lod outline <课程>` 看某门课的完整目录（含每节文件路径和状态）。
-2. 判断问题属于哪门**课程**。课程的粒度是一门大学课程（计算机网络、操作系统、线性代数、数据库系统），不是一个话题（VPN、指针不是课程）。
-3. 在这门课里找到问题对应的**节**。读这一节的现有正文（如果有），再做第二步的判断。
-   **正文语言跟课程走，不跟提问走**：课程 `index.md` 中 `lang: en` 的课程，正文、小标题、节标题一律用英文写，即使读者用中文提问；没有 `lang` 或 `lang: zh` 的课程用中文写。写法见第四步「英文课程」。
-4. **问题涉及几门课程或几节时，按内容拆开，各部分写进它所属的节**，不硬定一个「最主要」的位置把全部内容塞进去。
-   - **每门课程只讲本学科的内容，不为回答某个提问而写进别的学科的知识**（例如不在「机器学习」里讲 CPU 缓存的结构，即使提问是从机器学习引出的）。一部分内容在书中已有讲解时就链接过去，同样的内容不在两处重复讲。
-   - **整体大于部分之和：这个提问的直接解答必须有固定的存放位置**，不能只留在对话里。把各部分组合起来的综合解答本身属于某门课程的知识时（例如「为什么 GPU 训练比 CPU 快」中把硬件结构与矩阵运算联系起来的部分，属于并行计算），写进那一节；不属于任何一门课程时，写一个**问题页**（见第四步「问题页」）。提问只落在一节中时，不写问题页。
-   - 为这个提问编写或修订的每一节都记上同一条提问（`date` 与 `q` 完全相同），写法见第四步的 `questions`。
-   - 修订已编写的节之前，运行 `npx lod links <课程/章/节>` 查看哪些节与问题页链接到它；改完检查那几处引用的说法（术语、符号、结论）是否仍然成立。
-5. **先判断它是不是别处的知识**：读者在读某一节时追问，问的常常不是这一节本身，而是它的前置知识或相邻知识（例如读高性能计算时问 CPU 的结构，那是「计算机组成」的内容）。问题属于其他课程、本课程的前置章节或本课程的其他章节时，归到**那一节**去写（所属课程不存在就按第三步新建），不在读者正在读的这一节里展开；回到原来那一节，在用到这个概念的位置加一个指向新内容的链接。
-6. **动笔之前查全书，不凭印象、不只看目录**：列出这次要讲解的每个概念，每个概念用 `npx lod find <中文名> <英文名> [<缩写>]` 在全书中查一遍（一个概念的几个名称写在同一条命令里，结果合并）。目录只有节标题，讲在别的标题下的概念（例如在讲命令行输出的一节里顺带定义了「上下文窗口」）只有这样才查得到。按结果处理：
-   - **已有专门讲解或加粗定义**：读那一处。它讲在所属的课程与节中，这次就只用一两句话交代够用的部分，链接到那个知识点（`/课程/章/节#知识点ID`），不再讲一遍；那一处讲得不够时，修订那一处，而不是在这里另讲一遍。
-   - **已有讲解但不在所属的学科**（例如一门课程顺带讲了另一个学科的概念）：在所属课程的节中讲，原处压缩为一两句话加链接。
-   - **未编写的节的标题含这个概念**：它已有预定的位置，就写在那一节（按第二步补写），这里只链接。
-   - **只是被提到、或没有出现**：才在本次定位的节中讲解。
-   动笔后新出现的概念同样先查再写。
+## Step 0: find the learning data directory
 
-## 第二步：决定怎么改
+1. Read the global configuration `~/.config/learn-on-demand/config.json` (on Windows `%USERPROFILE%\.config\learn-on-demand\config.json`); its `data` is the data directory. If the current folder or one of its parents contains `lod.config.json`, that folder wins.
+2. Run every command below inside the data directory (`cd <data directory>`, then `npx lod …`; its `package.json` depends on this tool). If `lod` is not found, run `npm install` there first.
+3. If there is no data directory, explain the situation and ask the user to confirm where it should live (suggest `~/learning`, as their own private Git repository). Then run `npx --yes github:RuiquanQiao/learn-on-demand init <directory> --lang <reader's language>` to create and register it, and ask the user to fill in `profile.md`.
+4. Read `profile.md` (the reader profile) in the data directory. It decides how deep to write and where examples and analogies come from. When the reader mentions new background, goals or preferences, add them to `profile.md`.
 
-按下表选一个动作，记在 frontmatter 的 `questions` 里：
+The current project folder is only where the question was asked: **write no files and make no commits in it**. If the question concerns the project, you may read its code for context and use it as an example in the book, but never include private information (keys, internal addresses, other people's names).
 
-| 情况 | 动作 | 做法 |
+## Step 1: locate
+
+1. `npx lod outline` lists the courses; `npx lod outline <course>` prints one course's full outline with file paths and status.
+2. Decide which **course** the question belongs to. A course has the size of a university course (computer networks, operating systems, linear algebra, databases), not of a topic (VPN and pointers are not courses).
+3. Find the **section** in that course. Read its present text, if any, before step 2.
+   **The text follows the language of the course, not of the question** (see "Languages" above, and "Writing for the reader's language level" in step 4).
+4. **If the question spans several courses or sections, split it: write each part in the section it belongs to.** Do not pick one "main" place and put everything there.
+   - **Each course covers only its own subject.** Do not write another subject's knowledge into it just to answer a question (for example, no CPU cache structure in "Machine Learning", even if the question came from there). Where the book already explains a part, link to it; never explain the same thing in two places.
+   - **The whole is more than the parts: the direct answer to the question needs a permanent place**, not only the chat. If the combined answer is itself knowledge of one course (for "why is training on a GPU faster than on a CPU", the part that connects hardware structure with matrix operations belongs to parallel computing), write it in that section. If it belongs to no single course, write a **question page** (see below). A question that falls into one section gets no question page.
+   - Record the same question (identical `date` and `q`) in every section written or revised for it; see `questions` in step 4.
+   - Before revising a written section, run `npx lod links <course/chapter/section>` to see what links to it. After the change, check that what those places say (terms, symbols, conclusions) still holds.
+5. **First ask whether the knowledge belongs elsewhere.** A question raised while reading a section is often about a prerequisite or neighbour (asking about CPU structure while reading high-performance computing is a question about computer organization). If it belongs to another course, an earlier chapter or another chapter, write it **there** (create the course with step 3 if needed), and in the section being read add a link at the point where the concept is used.
+6. **Before writing, search the whole book; do not rely on memory or on the outline alone.** List every concept you are about to explain and run `npx lod find <name> <name in another language> [<abbreviation>]` for each (all names of one concept in one command; results are merged). The outline shows only section titles, so a concept defined under another title (such as "context window" defined in a section about terminal output) can only be found this way. Then:
+   - **Already explained or defined in bold**: read it. If it sits in the right course and section, give only the one or two sentences needed here and link to that knowledge point (`/course/chapter/section#point-id`). If it is not explained well enough, revise it there instead of explaining it again here.
+   - **Explained, but in the wrong subject**: explain it in the course it belongs to, and reduce the original place to a sentence or two plus a link.
+   - **An unwritten section's title contains the concept**: it already has a planned place. Write that section (step 2) and only link here.
+   - **Only mentioned, or absent**: explain it in the section you located.
+   Concepts that come up while writing are also looked up first.
+
+## Step 2: decide the change
+
+Pick one action and record it in `questions[].action`:
+
+| Situation | Action | What to do |
 | --- | --- | --- |
-| 这一节已编写，问题问的内容原文已经讲了，但读者没看懂 | **修订** | 说明原文写得不够好。先判断没懂的原因：缺前置知识、跳步、只有抽象定义没有例子、术语没解释、图不够。在原文**出问题的位置**改写，而不是在末尾另起一段 |
-| 这一节尚未编写（status: stub） | **补写** | 把这一节写完整，重点照顾读者问的地方 |
-| 现有大纲里没有能容纳这个问题的节 | **新增** | 在最合适的章里新建一节，`order` 取相邻两节之间的值（如 25 位于 20 和 30 之间） |
+| The section is written and covers the question, but the reader did not understand | `revised` | The text is not good enough. Find the cause: missing prerequisite, skipped step, abstract definition without an example, unexplained term, not enough figures. Rewrite **where the problem is**; do not add a paragraph at the end |
+| The section is not written yet (`status: stub`) | `written` | Write the whole section, with emphasis on what the reader asked |
+| The outline has no section for it | `added` | Add a section to the most suitable chapter; choose an `order` between its neighbours (25 goes between 20 and 30) |
 
-修订的目标是：**改成最初第一次读这一节的读者就能读懂的版本**，而不是给已经读过的人补一句。旧写法不必保留在正文里，网页的修订标记会显示改了什么。
+(Older records use the Chinese values 修订, 补写 and 新增, which stay valid. Do not rewrite them.)
 
-拿不准是"已有"还是"没有"时，倾向**修订**：先看能否把它融进现有一节。
+A revision should **read well to someone who opens the section for the first time**, not patch it for someone who has read it. Old wording need not remain; the site's revision marks show what changed.
 
-**读者质疑书中内容有误时**（"这个图不对吧""时间应该是 0:30 而不是 2:00"），先核实，再处理：
-- 查权威来源或亲自验证，判断是书错了还是读者理解有偏差。书错了，**直接改正原文**，同一错误在别的节、图、模拟与练习中一并改正；读者理解有偏差，说明原文容易使人误解，按「修订」改写到不会误解为止，并在回复中直说。
-- 这次质疑针对的是哪个提问引出的内容，就记为那个提问的**勘误**（`follows` 加 `correction: true`，写法见第四步），不另立一个独立的提问。**不改动原提问的 `q`**：它是读者当时说的话；要改的是书的内容，提问只需归到一起。
-- 同一话题接着往下问（"那换成 Dota 2 呢""门店兼职怎么没写"）记为**追问**，只写 `follows`。换了话题的才是新的提问。
+When unsure whether something is "already covered", prefer **revising**: see first whether it fits into an existing section.
 
-**禁止的做法**：在节末加"补充说明""Q&A""延伸阅读"之类的段落来回答追问；为同一个知识点开第二个节；把对话里的答复原样贴进书里。书要读起来像一本连贯的教科书，读者看不出哪段是因为提问才加的。
+**When the reader says the book is wrong** ("this figure looks off", "it should be 0:30, not 2:00"), verify first:
+- Check an authoritative source or test it yourself. If the book is wrong, **correct the text itself**, along with the same error in other sections, figures, simulations and exercises. If the reader misunderstood, the text is easy to misread: revise it until it no longer is, and say so plainly in the reply.
+- File the remark as an **erratum** of the question whose content it is about (`follows` plus `correction: true`, see step 4), not as a separate question. **Never change the `q` of the original question**: it is what the reader said at the time. The book's content is what needs correcting.
+- Further questions on the same topic ("what about Dota 2?") are **follow-ups**: write only `follows`. A different topic is a new question.
 
-## 为求职学习：自己调研岗位要求
+**Not allowed**: "additional notes", "Q&A" or "further reading" paragraphs at the end of a section to answer a follow-up; a second section on the same point; pasting your chat answer into the book. The book must read as one coherent textbook in which nobody can tell which passage was added because of a question.
 
-`profile.md` 写了目标岗位，或读者说要为某类岗位、某家公司准备时，**不要让读者粘贴职位描述（JD）**。自己联网检索：该岗位在主流招聘网站上的公开招聘要求、面经与常见面试题，归纳出必须掌握的知识点，再对照已有课程找出缺口。结论用于决定先补写哪些节、例子与面试提示框写什么；调研要点（岗位、来源网址、检索日期）简要记进 `profile.md`，以后提问时沿用。
+## Learning for a job search: research the requirements yourself
 
-**求职内容与学科知识分开放**：岗位怎么准备（岗位解读、面试题与回答思路、自我介绍、经历对照、准备计划）写进求职课程（`npx lod outline` 中讲求职与面试的那门课；没有时新建一门，大纲依次为：汇总所有赛道及其分档的开头一章、各赛道通用的求职方法一章、读者求职的每个国家或地区各一章招聘流程，然后每个赛道一章），不写进学科课程。
+When `profile.md` names a target role, or the reader is preparing for a kind of role or a company, **do not ask the reader to paste job descriptions**. Search the web for public requirements on the main job sites, interview reports and common questions; derive the knowledge needed; compare it with the existing courses to find gaps. Use the result to decide which sections to write first and what to put in examples and interview tips. Record the main findings (role, source addresses, date) briefly in `profile.md` for later questions.
 
-**一个赛道只有一章，不按国家或地区拆成几章**；章名同时写中文名和英文名（如「IT 业务顾问（ERP/CRM） / ERP/CRM Consultant and Business Analyst」），读者能看出两种叫法的对应关系。每个赛道一章内的节按同一顺序排列：
+**Keep job-search content and subject knowledge apart.** How to prepare for a role (what it involves, interview questions and how to approach them, self-introduction, matching one's experience, a plan) goes into the job-search course (the one in `npx lod outline` about job hunting and interviews; create it if missing, with these chapters: an opening chapter that summarises all tracks and their tiers; a chapter of methods shared by all tracks; one chapter on the hiring process for each country or region; then one chapter per track). It does not go into subject courses.
 
-1. 岗位概况：工作内容、雇主、门槛、与读者的匹配度。
-2. 常见面试题。
-3. 这个赛道特有的准备（只在需要时加，例如作品集、产品案例面试、英文面试）。
-4. 各国情况与异同：每个国家或地区一个二级小标题，最后一个二级小标题写异同。
-5. 具体岗位：读者为某个具体岗位（某公司的某个 JD）准备时，在这一节里为它新增一个二级小标题，只写这个岗位特有的内容，通用部分链接回本章各节；岗位内部的细分用三级及以下小标题。
+**One track, one chapter; do not split a track by country or region.** When the reader applies in several languages, the chapter title gives the role's name in each of them (such as "IT 业务顾问（ERP/CRM） / ERP/CRM Consultant and Business Analyst"). Sections in a track chapter always come in this order:
 
-英文课程中，涉及中国的内容（中国的雇主、中文面试、中国的具体岗位）用中文写。学科课程（如 ERP、Agent 开发）只讲知识，不以某家公司为主线展开；面试题的答案链接到学科课程中讲这个知识的节，不在求职课程里重讲。读者的岗位缺的知识不属于任何已有课程时，照常新建学科课程。
+1. The role: work, employers, requirements, fit with the reader.
+2. Common interview questions.
+3. Preparation specific to the track (only if needed: portfolio, product case interview, interview in a foreign language).
+4. Countries compared: one second-level heading per country or region, and a last one on similarities and differences.
+5. Specific positions: when the reader prepares for one position at one company, add a second-level heading for it here with only what is specific to it, linking back to the chapter for the rest; use third-level headings and below for its parts.
 
-**赛道要放开思路**：求职课程的赛道不限于读者自己说的目标岗位。按 `profile.md` 中读者的全部背景（学历与专业、做过的项目、语言、所在地与身份）研究所有沾边的岗位类型，包括读者没有想到的；招聘方主动联系读者的岗位类型说明市场看重读者的某项背景，记进 `profile.md` 并据此扩展赛道。读者在几个国家或地区求职时，各地都要覆盖：各地的招聘流程各写一章；同一赛道在各地的差别写在该赛道一章的「各国情况与异同」一节，只在某地存在的岗位类型（例如某国特有的公务员选拔方式）写在相应赛道（如公共部门）这一节中该地的小标题下，不为它单开一章。每个赛道都要如实评定与读者的匹配度，分三档：不需提升现有能力即可拿到 offer（保底）、短期准备即可、需要长期投入；课程开头汇总所有赛道及其分档，让读者先看到保底选项。
+Content about a country whose interviews are held in another language is written in the language used there (for example Chinese employers and Chinese interviews in Chinese, even in an English course). Subject courses (ERP, agent development) teach knowledge and are not organised around one company. Answers to interview questions link to the section of the subject course that teaches the point. If the role needs knowledge no course covers, create the subject course as usual.
 
-## 第三步：课程不存在时，先搭完整大纲
+**Think broadly about tracks.** They are not limited to the roles the reader names. From the whole background in `profile.md` (degrees, projects, languages, location, work rights), study every kind of role that is within reach, including ones the reader has not thought of. When recruiters approach the reader, that shows which part of the background the market values: record it in `profile.md` and extend the tracks. If the reader applies in several countries, cover each: one hiring-process chapter each; differences within a track go into its "Countries compared" section; a kind of role that exists in only one country goes under that country's heading in the matching track (such as public sector), not into its own chapter. Rate the fit of every track honestly in three tiers: offer attainable with present skills (safe), attainable after short preparation, needs long-term investment. The opening chapter lists all tracks with their tiers so that the reader sees the safe options first.
 
-1. 选这门课最通行的权威教材作为大纲依据（例如计算机网络用 Kurose & Ross《Computer Networking: A Top-Down Approach》）。能联网时用搜索核对该版本的目录，不凭记忆编章节号。
-2. 把**全书**目录写成大纲文件 `<数据目录>/.cache/outlines/<课程>.yaml`（`.cache/` 不提交），粒度到节（x.y）。标题用课程语言：中文课程译成规范中文，英文课程沿用原书英文标题；`ref` 写原书位置。格式：
+## Step 3: if the course does not exist, build its full outline first
+
+1. Choose the most widely used authoritative textbook as the basis (for computer networks, Kurose & Ross, *Computer Networking: A Top-Down Approach*). When online, check that edition's table of contents; never invent chapter numbers from memory.
+2. Write the table of contents of the **whole book** to `<data directory>/.cache/outlines/<course>.yaml` (`.cache/` is not committed), down to sections (x.y). Titles are in the course language: translate them into that language's standard terms, or keep the original titles when the languages match. `ref` gives the place in the original book.
 
    ```yaml
-   slug: computer-networks          # 英文小写加连字符
-   title: 计算机网络
-   description: 一句话说明这门课讲什么
-   color: "#2f6b55"                 # 课程主题色，见下方「选定课程主题」
-   font: hei                        # 正文字体：song / hei / kai / cmu
-   lang: zh                         # 正文语言：zh 或 en，见下方「选定课程语言」
+   slug: computer-networks          # lowercase English with hyphens
+   title: Computer Networks
+   description: One sentence on what the course covers
+   color: "#2f6b55"                 # theme colour, see "Theme" below
+   font: hei                        # body typeface: song / hei / kai / cmu
+   lang: en                         # language of the text, see "Language" below
    basis: kurose-ross-8e
    sources:
      kurose-ross-8e:
        title: "Computer Networking: A Top-Down Approach"
        authors: James F. Kurose, Keith W. Ross
-       edition: 第 8 版
+       edition: 8th edition
        year: 2021
    chapters:
      - slug: introduction
-       title: 计算机网络和因特网
+       title: Computer Networks and the Internet
        sections:
          - slug: what-is-the-internet
-           title: 什么是因特网
-           ref: 第 1.1 节
+           title: What Is the Internet?
+           ref: Section 1.1
    ```
 
-   **选定课程主题**（每门课由你按课程风格选配色与字体，不用全站统一默认）：
-   - `font`：公式多的课程（数学、物理、统计、机器学习理论）用 `song`（思源宋体，与公式的衬线风格协调）；几乎没有公式的工程、编程、系统类课程用 `hei`（思源黑体，屏幕上最清晰）；以叙述为主的人文、语言、历史类课程可用 `kai`（霞鹜文楷）；`cmu`（Computer Modern）只在读者要求 LaTeX 原貌时使用。
-   - `color`：选一个能让人联想到这门学科的颜色，例如网络用青绿、数学用靛蓝、物理用深蓝紫、化学用橙棕、生物用草绿、历史用赭红。必须是较深的颜色，课程卡片上要放白字：`npx lod check` 会检查它与白色的对比度不低于 4.5。与已有课程的颜色明显区分（先 `npx lod outline` 看已有课程）。
-   - 读者在网页的「阅读设置」里可以改成任何配色和字体，课程主题只是默认值。
+   **Theme** (you choose colour and typeface for each course; there is no site-wide default):
+   - `font`: `song` (Source Han Serif with Source Serif, matches the serif style of formulas) for courses with many formulas such as mathematics, physics, statistics and machine learning theory; `hei` (Source Han Sans, clearest on screens) for engineering, programming and systems courses with almost no formulas; `kai` (LXGW WenKai) may suit narrative courses in the humanities, languages and history when the text is Chinese; `cmu` (Computer Modern) only when the reader wants the original LaTeX look.
+   - `color`: one that brings the subject to mind, such as teal for networks, indigo for mathematics, deep violet for physics, orange-brown for chemistry, grass green for biology, ochre for history. It must be dark enough for white text on the course cover (`npx lod check` requires a contrast of at least 4.5) and clearly different from the existing courses.
+   - Readers can choose any colour and typeface in the site's reading settings; the theme is only the default.
 
-   **选定课程语言**：先看 `profile.md` 中读者对课程语言的约定。没有约定时，第一手资料与行业用语以英文为主的课程（AI 智能体、各类开发工具、云平台）问读者是否用英文；其余用中文。新建英文课程前在回复中说明，由读者决定。
+   **Language**: follow what `profile.md` says about course languages. Otherwise use the reader's language. If the primary sources and working vocabulary of the field are mainly in another language the reader can read (for a Chinese reader, English for AI agents, developer tools and cloud platforms), ask the reader once whether to use that language, and record the answer in `profile.md`. Always write `lang` explicitly.
 
-3. 运行 `npx lod scaffold .cache/outlines/<课程>.yaml`。它为每节生成占位文件（status: stub），已存在的文件不会被覆盖。
-4. 只写当前问题所在的那一节，其余节保持未编写。**无论课程因何新建（回答提问、从其他课程移入已有内容、读者要求先不写正文），都先搭全书大纲**：不写正文不等于不搭大纲，大纲只含未编写的节，不花多少用量，却让读者一眼看到这门课的全貌。
+3. Run `npx lod scaffold .cache/outlines/<course>.yaml`. It creates a placeholder (`status: stub`) for each section and never overwrites existing files.
+4. Write only the section the question is about; the rest stay unwritten. **Build the full outline whatever the reason for the course** (a question, content moved from elsewhere, the reader asking for no text yet): "no text yet" does not mean "no outline". Unwritten sections cost very little and show the reader the whole subject at a glance.
 
-骨架建好后，文件本身就是唯一的数据来源；以后调整结构直接改文件（新增节就新建文件），不要再改大纲 yaml。
+Once the skeleton exists, the files are the only source of truth. Change the structure in the files (a new section is a new file), not in the outline yaml.
 
-**分部**：一门课程的章可以分成几部（例如「第一部分 · 方法」「第二部分 · 行业与雇主」），在各章 `index.md` 的 frontmatter 中写同一个 `part`（自由文字，含英文冒号加空格时加双引号），同一部的各章 `order` 须相邻。目录、侧栏与整门课程导出的 Markdown 在每一部的第一章之前显示部名；章号跨部连续，不从 1 重新编号。不写 `part` 的课程与以往完全相同。
+**Parts**: chapters can be grouped into parts ("Part I · Methods", "Part II · Industries and Employers"). Write the same `part` in the frontmatter of each chapter's `index.md` (free text, quoted when it contains a colon and a space); the chapters of a part must have adjacent `order` values. The table of contents, the sidebar and the exported Markdown show the part name before its first chapter; chapter numbers continue across parts. Courses without `part` are unaffected.
 
 ```markdown
 ---
-title: 前沿部署工程师
+title: Forward Deployed Engineer
 order: 30
 part: "Part I · Methods"
 ---
 ```
 
-**课程改名与合并**（读者要求把几门课程合成一门，或给课程换名称）：
+**Renaming and merging courses** (the reader wants several courses combined, or another name):
 
-1. 新课程另起一个从未用过的课程名，**绝不重用旧课程名**（旧课程名会被跳转到新课程）。用 `git mv` 把各章目录整个移进新课程，**章名（目录名）、节名（文件名）与知识点 ID 一律不改**：读者的学习记录、旧网址、已读版本只按课程名改写，章、节、ID 一变就对应不上。移动单独提交一次，再改内容，Git 才能认出改名，学习足迹与修订记录沿用原来的时间。
-2. 新课程 `index.md` 的 frontmatter 写 `formerly: [旧课程名, ...]`，列出本课程以往用过或并入的全部课程名；删除旧课程目录。网页据此把 `#/旧课程名/…` 的网址换成新课程的同一页面与小标题，并把浏览器中的学习记录与已读版本改到新课程名下。一个旧课程名只能列在一门课程中，以后再改名时保留原有的 `formerly` 并追加。
-3. 全书中指向旧课程名的站内链接（各课程、问题页）全部改为新课程名：`npx lod check` 把它们报为失效链接。章的 `order` 按新课程的顺序重排，两门课程中同名的章目录须先改名（这时该章的旧网址与已读版本不再对应，在回复中说明）；同一门课程内知识点 ID 不得重复，两门课程中重复的 ID 改掉其中一个（该知识点的学习记录随之失去，同样说明）。
-4. `npx lod check` 检查 `formerly`：旧课程名不得仍是一门现有课程，不得被两门课程认领，不得是 `questions`、`progress`、`footprint`。
+1. Give the new course a name that has never been used; **never reuse an old course name** (old names redirect to the new course). Move the chapter directories with `git mv`. **Do not change chapter names (directories), section names (files) or knowledge point IDs**: learning records, old addresses and read versions are rewritten by course name only, so any other change breaks them. Commit the move on its own before editing content, so that Git recognises the rename and history is kept.
+2. In the new course's `index.md`, write `formerly: [old-name, ...]` with every name it has had or absorbed, and delete the old directories. The site then redirects `#/old-name/…` to the same page and heading, and moves learning records and read versions in the browser. An old name belongs to one course only; on a later rename keep the existing `formerly` and append to it.
+3. Change every internal link to an old name across the book (`npx lod check` reports them as broken). Renumber chapter `order` for the new course. If two merged courses have chapter directories with the same name, rename one first (its old addresses and read versions no longer match; say so in the reply). IDs must stay unique within a course: change one of two duplicates (that point's learning record is lost; say so too).
+4. `npx lod check` verifies `formerly`: an old name must not be an existing course, be claimed by two courses, or be `questions`, `progress` or `footprint`.
 
 ```markdown
 ---
-title: 求职指南
+title: Job Search Guide
 formerly: [job-search, industry-landscape]
 ---
 ```
 
-## 第四步：写作要求
+## Step 4: writing
 
-**文件格式**（每节一个 `.md` 文件，位于 `courses/<课程>/<章>/<节>.md`，不写一级标题，网页会根据 frontmatter 自动显示编号和标题）：
+**File format** (one `.md` file per section at `courses/<course>/<chapter>/<section>.md`; no first-level heading, because the site shows number and title from the frontmatter):
 
 ```markdown
 ---
-title: 网络层安全：IPsec 与虚拟专用网
+title: "Network-Layer Security: IPsec and Virtual Private Networks"
 order: 70
 status: written
 updated: 2026-12-06
 refs:
   - source: kurose-ross-8e
-    loc: "第 8.7 节 Network-Layer Security: IPsec and Virtual Private Networks"
+    loc: "Section 8.7, Network-Layer Security: IPsec and Virtual Private Networks"
 questions:
   - date: 2026-12-06
-    q: "VPN 是什么，它是怎么做到让我访问学校内网的？"
-    title: VPN 的作用与访问内网的原理
-    action: 补写
+    q: "What is a VPN, and how does it let me reach the campus network?"
+    title: What a VPN does and how it reaches an internal network
+    action: written
     kind: question
 ---
 
-## 小标题从二级开始 {#heading-levels}
-正文……
+## Headings start at the second level {#heading-levels}
+Text…
 ```
 
-**小标题层级**：按内容的天然层次分级，可以用二级到六级（`##` 至 `######`），不必只用到三级；内容确有更细的层次时就往下分，没有时也不要为分而分。
-- 二级小标题是知识点（见下），网页编号为 8.7.1；三级编号为 8.7.1.1；四级及以下不编号（沿用 LaTeX 的习惯，编号过长读者反而看不出自己在哪里）。
-- 网页的本节目录始终列出二级、三级小标题，四级及以下只在读者正在读的知识点之下展开。
-- 三级及以下的小标题可以不写 ID；需要被链接（包括提问记录的 `at` 之外的站内链接）时写上，写了同样永不修改。
+**Heading levels**: use the second to sixth level (`##` to `######`) as the content requires. Go deeper when the content has finer levels; do not split for its own sake.
+- A second-level heading is a knowledge point (see below), numbered 8.7.1; third level 8.7.1.1; the fourth and below are not numbered (as in LaTeX, longer numbers hide where one is).
+- The outline beside the text always shows the second and third levels, and deeper ones only under the point being read.
+- Headings from the third level down need an ID only if something links to them; once written, it never changes.
 
-**知识点 ID**：每个二级小标题是一个知识点，读者在网页上给它标「学习中 / 已学会 / 暂时搁置」，状态挂在 ID 上。
-- 每个二级小标题行末必须写 `{#英文-id}`：小写英文字母、数字和连字符，概括这个知识点，例如 `{#vpn-goals}`、`{#tunneling}`。同一门课程内不得重复（`npx lod check` 会检查）。
-- **ID 一经写下永不修改**：修订时可以随意改小标题文字、把这一小节移到别的节，ID 跟着内容走；改了 ID，读者的学习记录就对不上了。
-- 把一个知识点拆成两个时，原 ID 留给主要部分，新部分用新 ID；把两个合并时，保留其中一个 ID，并在回复中告诉读者另一个知识点的状态已不再显示。
+**Knowledge point IDs**: each second-level heading is a knowledge point that the reader marks as in progress, learned or set aside. The status is attached to the ID.
+- Every second-level heading ends with `{#english-id}`: lowercase letters, digits and hyphens that summarise the point, such as `{#vpn-goals}`. IDs are English in every language and unique within the course (`npx lod check` verifies this).
+- **An ID never changes.** You may reword the heading or move the passage to another section; the ID goes with the content. Changing it disconnects the reader's learning record.
+- When splitting a point, the main part keeps the ID and the new part gets a new one. When merging two, keep one ID and tell the reader that the status of the other is no longer shown.
 
-- frontmatter 中 `loc`、`q` 等自由文本一律加双引号：值里出现英文冒号加空格（如 `Security: IPsec`）而不加引号，YAML 会解析失败。
-- `questions.q` 写读者的问题（或目标）：以读者的口吻，去掉口头语、语气词与重复（"嗯""就是""一团浆糊"之类），保留读者问到的每一个点，不改意思，不加你自己的注释或括注；`action` 只能是 新增、修订、补写。同一节被多次提问就追加多条，这是读者在哪里卡住的记录，日后用来分析学习画像，不要删。
-- **一件事只记一个 `q`**：网页按 `q` 逐字归组，截取的片段、只差一个标点的写法都会变成另一个提问，读者会看到一串互相重复的碎片。
-  - 先把读者的消息分成几件事：读者常把互不相关的几件事放在一条消息里（只为少开一次对话），每件事各记各的 `q` 与 `kind`。一件事之内的几个小问题不拆开：这件事引出的各节都记同一个 `q`，各节分别回答哪一点由 `step` 与 `at` 体现，不靠改写 `q`。
-  - 每件事的 `q` 由主会话整理一次，原样交给每个子代理，要求子代理逐字照抄，不得自行截取、改写或加括注。
-  - 判断一件事是 `goal` 还是 `question`：读者要一门课、一本教材，并列出想学的范围（"来一本摄影的教材，我想知道光圈和快门怎么配合、去哪儿看器材评测、人像怎么布光"），整体是**学习目标**，列出的各点是教材要覆盖的范围，不是各自的提问：所有节记 `kind: goal`，并在课程 `index.md` 的 `goals` 中记下。读者描述自己眼下要解决的具体困惑或具体需求（"我想找一个周末能做完的入门项目来练手""这段没看懂"），才是 `question`。
-  - `lod check` 会报告同一天中互相包含、只差标点或带省略号的 `q`。
-- `questions.title`（`kind: question` 必写）：这个提问的**精炼标题**，不超过 40 字，正式、书面，写明问的是什么，让读者几个月后扫一眼就认得出，例如 `q` 为"这个兵线模拟不对吧，小兵不是 0:30 出来的吗，怎么从 2:00 开始"时，标题写「兵线模拟的起始时间与出兵时刻」。网页先显示标题，再在其下显示 `q`。
-  - 标题用中文（与界面一致，与课程语言无关）；概括全部要点，不只取第一句；不写"关于……的问题"这类空话，不用问句的口语腔，不照抄 `q`。
-  - 引出的各节写同一个标题。有问题页的提问以问题页的 `title` 为准，各节可以不写。
-- `questions.follows`：这条提问是对先前某个提问的追问或勘误时，写那个提问的 `q`（逐字相同，用 `grep` 从原处复制）。网页把它列在那个提问之下，新引出的节接在同一条学习路径上，不另列为一个待解决的提问。`date`、`q`、`title` 照常写自己的。
-- `questions.correction: true`：与 `follows` 同时写，表示读者指出了书中的错误、已据此更正。`at` 指向改正的知识点，读者从提问追踪直达更正后的内容。质疑的是批量编写或按目标编写的内容、没有可归入的提问时，照常记为独立的提问，不写这两项。
+**Frontmatter**
+
+- Always put double quotes around free text such as `loc` and `q`: a colon followed by a space without quotes breaks YAML.
+- `questions.q` is the reader's question (or goal) in the reader's own voice and language. Remove fillers and repetition, keep every point asked, do not change the meaning, add no notes of your own. `action` is `added`, `revised` or `written`. A section asked about several times gets several entries: they record where the reader got stuck. Do not delete them.
+- **One matter, one `q`.** The site groups by `q` word for word; a shortened copy or one different punctuation mark becomes a separate question, and the reader sees a list of overlapping fragments.
+  - First split the message into matters: readers often put unrelated things into one message to save opening another conversation. Each matter gets its own `q` and `kind`. Do not split the small questions inside one matter: all its sections carry the same `q`, and `step` and `at` show which part each answers.
+  - The main session tidies each `q` once and hands it to every subagent, which must copy it word for word without shortening, rewriting or annotating.
+  - `goal` or `question`? A reader who wants a course or textbook and lists what to cover ("a photography textbook: I want to know how aperture and shutter work together, where to read gear reviews, how to light a portrait") has a **learning goal**. The listed points are its scope, not separate questions: every section gets `kind: goal`, and the goal goes into `goals` in the course's `index.md`. A specific confusion or need right now ("I'm looking for a starter project I can finish in a weekend", "I don't follow this part") is a `question`.
+  - `lod check` reports same-day `q` values that contain one another, differ only in punctuation, or contain an ellipsis.
+- `questions.title` (required for `kind: question`): a **concise title** in the reader's language, formal and written style, that says what was asked, so that the reader recognises it months later. At most 40 characters in Chinese, Japanese or Korean, about 90 in alphabetic scripts (roughly 12 words). For the `q` "This wave simulation is wrong, don't minions spawn at 0:30? Why does it start at 2:00?" the title is "Start time and minion spawn time in the wave simulation" (in Chinese 「兵线模拟的起始时间与出兵时刻」). The site shows the title first and `q` below it.
+  - Cover all the main points, not just the first sentence; no filler such as "a question about …"; not a colloquial question; not a copy of `q`.
+  - All sections of a question carry the same title. If it has a question page, that page's `title` applies and the sections may omit it.
+- `questions.follows`: for a follow-up or erratum, the `q` of the earlier question, word for word (find it with `grep` and copy it). The site lists the record under that question and appends new sections to the same learning path instead of showing another open question. Its own `date`, `q` and `title` are written as usual.
+- `questions.correction: true`: together with `follows`, for an error the reader pointed out and you corrected. `at` points to the corrected knowledge point. If the remark concerns content from batch writing or a goal, with no question to attach it to, record an ordinary question without these two fields.
 
   ```yaml
   questions:
     - date: 2026-12-29
-      q: "兵线模拟不对吧？第一波兵是 0:30 出来的，模拟却从 2:00 开始。"
-      title: 兵线模拟的起始时间与出兵时刻
-      action: 修订
+      q: "The wave simulation looks wrong: the first wave spawns at 0:30, but it starts at 2:00."
+      title: Start time and minion spawn time in the wave simulation
+      action: revised
       kind: question
-      follows: "对线期怎么控线？能不能用模拟演示推线与控线的区别？"
+      follows: "How do I control a wave in lane? Can a simulation show pushing versus freezing?"
       correction: true
       at: wave-simulation
   ```
-- `questions.kind` 记这次编写的来由，由你判断，不要问读者。网页的「学习足迹」按它区分三类进展，并对每个具体提问做「提问追踪」（引出了哪些节、学到了哪一步、是否已解决），所以务必分清：
-  - `question`：读者遇到了具体的疑问（"X 是什么""为什么 Y""这段没看懂"，或开发中碰到的具体问题），这一节是为回答它而写的。
-  - `goal`：读者说的是学习目标或计划，没有具体疑问（"我要准备 Agent 开发的面试""想系统学一下 LangGraph""先学哪些"），这一节是你按目标挑出来编写的。一次目标常对应编写多节，每节各记一条，`q` 都写读者说的那个目标。
-  - `bulk`：批量编写，读者并非此刻要学这些内容，而是让你成批补写（"为了用掉额度，把这门课没写的都写出来""补写某课尚未编写的节""新开这几门课，都写完"），以及不为解答提问的维护性修订（核对数据是否最新、统一格式）。每节各记一条，`q` 写读者这次批量的要求原话。**不得照抄这一节以前的提问原话**：批量编写时顺带修订了曾被提问的节，也记为 `bulk`，`q` 仍写批量的要求，否则网页会把它当成读者又问了一次。拿不准是 `goal` 还是 `bulk` 时，看读者是否表达了想学这些内容的理由：有理由为 `goal`，只为把书写全为 `bulk`。
-- `questions.role` 只用于 `kind: question`，记这一节对这个提问的作用：
-  - `answer`（缺省）：直接解答这个提问的一节。一个提问按第一步第 4 条拆到几节时，这几节都记 `answer`。
-  - `prerequisite`：读者要看懂解答，先得掌握的前置知识。一个提问涉及较多前置知识时，把为它补写或修订的前置知识各节都记上同一条提问（`date` 与 `q` 与解答那一节完全相同，网页靠这两项把它们归为同一个提问），`role: prerequisite`。网页会把它们按「先前置知识、后解答」的顺序列为这个提问的学习路径，并按各节知识点的学习状态判断提问是否已解决。只记你确实为这个提问编写、修订或要求读者先读的节，不要把整门课都挂上。
-
-- `questions.step`（正整数，一个提问涉及两节及以上时必写）：这一节在该提问学习路径中的顺序，1 为最先读。由你按「先读哪里才能看懂后面」排定，同一提问的各节各写一个。网页的「学习足迹」按它排列这个提问下的各节；没写时按「先前置知识、后解答」、再按书中位置排。
-- `questions.at`（本节的知识点 ID）：为这个提问写或改的是本节中的哪个知识点。网页上这个提问下的链接直达该知识点，不停在节首；整节都与提问相关时不写。`lod check` 检查它是本节现有的知识点 ID。
+- `questions.kind` records why the text was written. Decide it yourself; do not ask the reader. The site uses it to separate progress and to track each question until it is resolved, so get it right:
+  - `question`: the reader had a specific question ("what is X", "why Y", "I don't follow this", or a concrete problem during development), and this section was written to answer it.
+  - `goal`: the reader stated a goal or plan without a specific question ("I'm preparing for agent development interviews", "I want to learn LangGraph properly", "what should I learn first"), and you chose this section for it. One goal usually leads to several sections; each gets an entry whose `q` is that goal.
+  - `bulk`: batch writing the reader does not need right now ("use up my quota: write every unwritten section of this course", "open these courses and write them all"), and maintenance not prompted by a question (checking that data is current, unifying format). Each section gets an entry whose `q` is the batch request. **Do not copy an earlier question of that section**: revising a section in a batch is also `bulk`, or the site shows the question as asked again. When unsure between `goal` and `bulk`, see whether the reader gave a reason for wanting to learn it: with a reason it is `goal`; only to fill the book, `bulk`.
+- `questions.role`, only for `kind: question`:
+  - `answer` (default): the section answers the question directly. When a question is split across sections (step 1, item 4), each of them is an `answer`.
+  - `prerequisite`: knowledge the reader needs before the answer makes sense. Record the same question (identical `date` and `q`) in every prerequisite section written or revised for it. The site lists prerequisites before answers as the question's learning path, and works out from the status of their knowledge points whether the question is resolved. Include only sections you wrote, revised or asked the reader to read for this question, not a whole course.
+- `questions.step` (positive integer, required when a question has two or more sections): the position of the section in the learning path, 1 first. Order them by what must be read to understand the rest. Without it, the site puts prerequisites before answers, then follows the order of the book.
+- `questions.at` (a knowledge point ID of this section): the point written or changed for the question, so that links open right there. Omit it when the whole section is relevant. `lod check` verifies that it exists.
 
   ```yaml
   questions:
     - date: 2026-12-12
-      q: "为什么 r = 1 就表示所有点恰好在一条直线上？"
-      action: 补写
+      q: "Why does r = 1 mean that all points lie exactly on a line?"
+      title: Why a Pearson correlation of 1 means the points are collinear
+      action: written
       kind: question
       role: prerequisite
       step: 1
       at: cauchy-schwarz
   ```
-- 读者说出学习目标时（不论是否因此新建课程），在对应课程 `index.md` 的 frontmatter 中追加一条 `goals`，网页的「学习足迹」据此显示读者在哪一天、为什么开始学这门课：
+- When the reader states a learning goal, whether or not a course is created for it, append an entry to `goals` in the course's `index.md`. The site shows when and why the reader started the course:
 
   ```yaml
   goals:
     - date: 2026-12-09
-      text: "为准备 AI Agent 开发岗位的面试，系统学习 LangChain 与 LangGraph"
+      text: "Learn LangChain and LangGraph systematically for AI agent development interviews"
   ```
 
-  批量新开课程（只为把书写全、没有说出想学的理由）时，同样记一条 `goals`，但加 `kind: bulk`，`text` 如实写读者的要求（例如"为用满额度批量新开课程并编写全书"），不要替读者编造学习动机。
-  `text` 用一句话概括读者的目标与动机，保留读者的原意；同一目标不重复记。
-- `refs.loc` 只写你有把握的章节号；没把握就写"相关章节（未核对）"，绝不编造页码。超出教材范围的内容可以不写 refs，或引用其他权威来源（先在课程 index.md 的 `sources` 里登记）。
+  For courses opened in a batch without a reason for learning them, add an entry with `kind: bulk` whose `text` states the request as it was; do not invent a motive. `text` gives goal and motive in one sentence, true to what the reader said. Do not record the same goal twice.
+- `refs.loc` gives only chapter numbers you are sure of. Otherwise write "relevant chapters (not verified)" in the course language; never invent page numbers. Content beyond the textbook may omit `refs` or cite another authoritative source (register it in `sources` of the course's `index.md` first).
 
-**内容**：
-- 语言正式、书面，像一本好的中文教科书；不用"你知道吗""简单来说就是"这类口语。
-- 中文正文用全角标点，引号用“”和‘’，不用英文直引号 `"`（frontmatter 里 YAML 的引号除外）。
-- 站内链接写成 `[第 8.3 节](/<课程>/<章>/<节>)`，指向某个知识点时写 `[第 8.3.2 小节](/<课程>/<章>/<节>#<知识点ID>)`。`lod check` 与构建会检查目标页面与小标题是否存在（小标题不存在时点开会停在节首，读者找不到要看的地方）。
-- 先讲这个东西**解决什么问题**，再讲它怎么工作，最后讲边界和常见误解。
-- 每个术语在第一次出现的地方就解释；英文术语第一次出现时给出原文，如"隧道（tunneling）"。
-- 至少一个具体例子，最好贴近读者的处境（取材见 `profile.md`；从某个项目中提问时，可用该项目中的真实场景）。
-- 用类比时，先在本课程已写的节里找有没有建立过的类比，有就沿用，保持全书一致；类比要说明它在哪里**不成立**。
-- 面试常考的点，用一个提示框标出：`::: tip 面试提示` … `:::`。
+**Content**
 
-**英文课程**（`lang: en`）：读者的英文阅读速度慢于中文，写法以读得快为准，而不是以地道为准。
-- 用常见词和短句：一句只讲一件事，多用主动语态，少用从句套从句；避免习语、俚语和文学化的说法（"a double-edged sword""under the hood" 之类）。
-- 每个技术术语第一次出现时加粗，并在后面用半角括号注中文，如 `**context window** (上下文窗口)`；之后只用英文。
-- 难以一句话说清的概念，先给一句最短的定义，再展开。
-- 用英文标点与直引号；提示框标题也用英文，如 `::: tip Interview note`。
-- 知识点 ID、文件名、`questions.q`（照录读者原话，可以是中文）与中文课程相同。
-- 在对话中的回复仍用读者提问的语言。
-- 涉及前置知识时，链接到对应的节。读者因为缺这个前置知识而没看懂时，按第一步第 5 条去补写那一节；只是顺带提到、读者没有卡住时，可以先用一两句话交代够用的部分。
-- **二级小标题要能当作回忆线索**：读者复习时只看页面右侧的本节目录（即各知识点的小标题），就应当想起每一部分讲了什么。小标题写成具体的内容，如「隧道：把整个数据包装进另一个数据包」，不写「概述」「原理」「补充」这类看不出内容的词。不另设「本节要点」之类的摘要段落，它会与目录重复。
-- 数学公式用 `$...$` 和 `$$...$$`。
+- Formal written language, like a good textbook in that language. No chatty phrases ("you know", "simply put", 「你知道吗」「简单来说就是」).
+- Follow the typographic conventions of the course language. In Chinese: full-width punctuation and the quotation marks “” and ‘’, never straight quotes (YAML quotes excepted). In English: English punctuation and straight quotes.
+- Internal links: `[Section 8.3](/<course>/<chapter>/<section>)`, or `[Section 8.3.2](/<course>/<chapter>/<section>#<point-id>)` for a knowledge point. `lod check` and the build verify that page and heading exist.
+- First **what problem it solves**, then how it works, then limits and common misunderstandings.
+- Explain every term where it first appears. When the field's standard term is in another language, give it once in brackets, such as 「隧道（tunneling）」 in a Chinese course.
+- At least one concrete example, preferably close to the reader's situation (see `profile.md`; for a question asked in a project, a real case from it).
+- Before using an analogy, check whether the course already has one for this concept, and keep it consistent. Say where the analogy **does not hold**.
+- Mark common interview topics with a tip box whose title is in the course language: `::: tip Interview note` … `:::` (「面试提示」 in Chinese).
+- When a prerequisite is involved, link to its section. If the reader is stuck because of it, write that section (step 1, item 5); if it is only mentioned in passing, a sentence or two is enough.
+- **Second-level headings work as recall cues.** When reviewing, the reader looks only at the outline beside the text and should remember what each part says. Write "Tunnelling: one packet wrapped inside another", not "Overview", "Principle" or "Notes". Do not add a "key points" summary; it repeats the outline.
+- Formulas use `$...$` and `$$...$$`.
 
-**先选讲解方式，再动笔**：写每个知识点之前先问一次：只读文字，读者能否在脑中准确还原？不能，就必须使用讲得更明白的工具，不以“文字也能讲清”为由省略，也不等读者提出。可以使用一切可用的工具：编写脚本计算或模拟、读取公开的原始数据、制作交互演示、画图、使用实物照片。按内容选择：
+**Writing for the reader's language level.** When the course is not in the reader's first language, or `profile.md` says that the reader reads it slowly, write for reading speed, not for native elegance:
+- Common words and short sentences, one idea per sentence, mostly active voice, few nested clauses; no idioms, slang or literary phrasing ("a double-edged sword", "under the hood").
+- Set each technical term in bold where it first appears, followed by its translation into the reader's language in brackets, such as `**context window** (上下文窗口)`; afterwards use only the term.
+- For a concept that takes more than a sentence, give the shortest possible definition first, then expand.
+- For a reader using their first language, omit the translations.
 
-| 内容 | 讲解方式 |
+**Choose the form of explanation before writing.** For each knowledge point ask: from the words alone, could the reader rebuild this accurately in their head? If not, you must use a clearer tool. Do not skip it because "words can explain it too", and do not wait for the reader to ask. Everything is allowed: scripts that compute or simulate, public raw data, interactive demos, figures, photos.
+
+| Content | Form |
 | --- | --- |
-| 随时间演变的过程；“在什么条件下会怎样” | 可以运行、可以改变条件的模拟，并预设几种典型情形供读者直接比较 |
-| 结果由几个数共同决定 | 可以调节参数的计算器，同时给出判断结论，不只给数字 |
-| 靠反应、辨认、估算掌握的技能 | 可以反复练习并立即给出对错与原因的小练习 |
-| 空间结构、流程、数据流动 | 图 |
-| 有实物的东西 | 照片，见下 |
-| 定义、事实、简单的先后关系 | 文字或表格；交互不增加理解时不做 |
+| A process over time; "what happens if …" | A simulation the reader can run and change, with presets for the typical cases to compare |
+| A result determined by several numbers | A calculator with adjustable inputs that also states the conclusion, not only a number |
+| A skill of reaction, recognition or estimation | A short repeatable exercise with immediate feedback and the reason |
+| Spatial structure, a workflow, data flow | A figure |
+| A physical object | A photo, see below |
+| A definition, a fact, a simple sequence | Text or a table; no interaction where it adds no understanding |
 
-- 模拟与计算的参数取自可核对的一手数据（官方文档、标准、程序或游戏的数据文件），注明版本与日期；查不到的参数写明是假设。
-- 模拟的规则先用脚本单独验证：对称的条件应得到对称的结果，已知的典型现象应能重现；然后再做界面。
-- 正文写出从演示中应当看到什么、依次试哪几种情形；结论同时写进正文，不打开演示也能读懂。由模拟得出的数字要注明来自模拟、运行的条件，以及模型简化了什么。
-- **有真实样貌的场景，默认画成它本来的样子**：战场、电路板、机器、路口等，按真实的方位、比例和视角绘制，读者应当一眼认出这是什么；对象各自成形，状态直接显示在对象上（如单位头顶的血条），不用一条线和几个色块代替。素材自行绘制（矢量或 canvas），不使用受版权保护的素材，单个文件通常控制在 100 KB 以内。抽象图更便于看清规律时，作为可切换的第二种视图，不取代第一种。本来就没有样貌的内容（算法、公式、统计）直接用图表。
-- **控件按变量的类型选择，不一律用文字按钮**：
+- Take the parameters of simulations and calculations from verifiable primary data (official documentation, standards, the data files of a program or game), with version and date. State which parameters are assumptions.
+- Verify the rules of a simulation with a script first: symmetric conditions must give symmetric results, and known typical behaviour must be reproduced. Build the interface afterwards.
+- The text says what to look for in the demo and which cases to try in which order. It also states the conclusion, so that it makes sense without opening the demo. For numbers from a simulation, say so, give the conditions, and say what the model simplifies.
+- **A scene that has a real appearance is drawn as it really looks by default**: a battlefield, a circuit board, a machine, a road junction, with true orientation, proportions and viewpoint, so that the reader recognises it at once. Objects have their own shapes and show their state on themselves (such as a health bar above a unit); a line and some coloured blocks are not enough. Draw the artwork yourself (vector or canvas), use no copyrighted assets, and keep a file under about 100 KB. If an abstract view shows the pattern better, offer it as a second view, not instead of the first. Content with no appearance (algorithms, formulas, statistics) uses charts directly.
+- **Choose controls by the type of variable; do not make everything a text button**:
 
-  | 变量 | 控件 |
+  | Variable | Control |
   | --- | --- |
-  | 连续的数值（时间、距离、速度、比例） | 滑块，旁边显示当前值；可以在画面中直接拖动对象时，优先拖动 |
-  | 三个以上的互斥选项 | 下拉菜单，每项附一句说明 |
-  | 两个互斥选项 | 分段按钮 |
-  | 开与关 | 开关 |
-  | 播放、暂停、重来、快进 | 图标按钮，悬停显示名称，排成一条播放栏 |
-  | 位置、目标、方向 | 在画面中直接点击 |
-  | 立即发生的动作（攻击、施放、作答） | 按钮，附图标 |
+  | Continuous value (time, distance, speed, ratio) | Slider with its current value; prefer dragging the object itself where possible |
+  | Three or more exclusive options | Dropdown menu with a short explanation per item |
+  | Two exclusive options | Segmented control |
+  | On or off | Switch |
+  | Play, pause, restart, fast-forward | Icon buttons with names on hover, in one playback bar |
+  | Position, target, direction | Click directly in the scene |
+  | An immediate action (attack, cast, answer) | Button with an icon |
 
-  控件全部自绘并支持键盘。一屏内的文字按钮超过 7 个，就重新分类。
-- **播放必须按真实时间推进**：固定步长的模拟把每帧经过的时间累加起来，够一步才走一步，余数留到下一帧；不得逐帧取整，否则低倍速时每帧都舍为零步，画面静止。画面在两步之间插值。
-- **交付前在浏览器中实测**：逐个操作每个控件；**每一档播放速度都运行 1 秒以上，比较模拟时间与真实时间之比**，尤其是 1 倍和更慢的档位，不能只测快进；检查宽屏与窄屏、浅色与深色；看截图，确认画面能被认出；确认没有脚本报错。
+  Draw all controls yourself and support the keyboard. With more than 7 text buttons on one screen, classify the variables again.
+- **Playback follows real time.** In a fixed-step simulation, accumulate the time of each frame, take a step only when enough has built up, and carry the remainder over. Never round per frame: at low speeds every frame rounds to zero steps and the picture stands still. Interpolate between steps.
+- **Test in a browser before delivery**: operate every control; **run every playback speed for more than a second and compare simulated with real time**, above all at 1x and slower; check wide and narrow screens, light and dark; look at screenshots and make sure the scene is recognisable; make sure there are no script errors.
 
-**图与交互的做法**：
-- 静态结构：在 Markdown 里直接写内联 `<svg>`，配色用 `currentColor` 或中性灰，深浅色模式下都能看清。
-- **先看实物，再看概念图**：讲的是有实物的东西（CPU、内存条、主板、硬盘、网线与交换机、服务器机柜等），在概念图之前先放一张实物照片，让读者知道它真实的样子和大小，再说明概念图上的每个方块对应实物的哪一部分。照片只用允许转载的来源（优先 Wikimedia Commons），下载到 `courses/public/images/<课程>-<主题>.<扩展名>`（长边不超过 1600 像素），用 `![说明](/images/文件名)` 引用，图下注明作者、来源与许可。找不到可转载的照片时，在回复中说明，不用来源不明的图片。
-- 需要动起来或可以调参的：写成独立的 HTML 文件放在 `courses/public/demos/<课程>-<主题>.html`（单文件、不依赖外部 CDN），在正文中用 `<Demo src="/demos/<文件名>.html" title="说明" :height="420" />` 嵌入。
+**Figures and interaction**
 
-## 问题页：涉及多节的提问的综合解答
+- Static structure: inline `<svg>` in the Markdown, coloured with `currentColor` or neutral greys so that it is readable in light and dark mode.
+- **The real thing first, then the diagram.** For physical objects (CPU, memory modules, motherboard, disks, network cables and switches, server racks), put a photo before the diagram so that the reader knows the real look and size, then say which part of the object each block of the diagram stands for. Use only photos that may be reproduced (preferably from Wikimedia Commons), saved as `courses/public/images/<course>-<topic>.<extension>` (long side at most 1600 pixels), included with `![caption](/images/file-name)`, with author, source and licence below. If there is none, say so in the reply; never use images of unknown origin.
+- Animated or adjustable: a standalone HTML file at `courses/public/demos/<course>-<topic>.html` (one file, no external CDN, text in the course language), embedded with `<Demo src="/demos/<file>.html" title="description" :height="420" />`.
 
-一个提问按第一步第 4 条拆到几门课程或几节、而综合解答不属于任何一门课程时，写一个问题页。知识管理中称为结构笔记（structure note，或 Map of Content）：它直接回答这个提问，并指向分散在各课程中的各部分；各部分仍写在各自所属的节中，问题页不重复讲。
+## Question pages: the combined answer to a question across sections
 
-文件放在数据目录的 `questions/<ID>.md`（与 `courses/` 并列），`<ID>` 用小写英文字母、数字和连字符概括这个提问，例如 `gpu-training-speed`，一经写下永不修改：
+When a question is split across courses or sections (step 1, item 4) and the combined answer belongs to no single course, write a question page. In knowledge management this is called a structure note (or Map of Content): it answers the question directly and points to the parts in the courses; the parts stay in their own sections and are not repeated.
+
+The file is `questions/<ID>.md` in the data directory (beside `courses/`). `<ID>` summarises the question in lowercase letters, digits and hyphens, such as `gpu-training-speed`, and never changes:
 
 ```markdown
 ---
-q: "为什么用 GPU 训练神经网络比 CPU 快得多？"
+q: "Why is training a neural network so much faster on a GPU than on a CPU?"
 date: 2026-12-13
-title: GPU 训练神经网络快于 CPU 的原因
+title: Why GPUs train neural networks faster than CPUs
 ---
 
-## 结论：大量相同的乘加运算可以同时进行 {#gpu-speed-answer}
+## Conclusion: a large number of identical multiply-adds can run at the same time {#gpu-speed-answer}
 
-直接回答提问，说清各部分如何组合成这个结论……各部分的细节链接到所在的节，例如[矩阵乘法的并行性](/<课程>/<章>/<节>#<知识点ID>)。
+Answer the question directly and say how the parts combine into this conclusion. Link to the sections for details, for example [parallelism in matrix multiplication](/<course>/<chapter>/<section>#<point-id>).
 ```
 
-- `q` 与组成解答的各节提问记录中的 `q` **逐字相同**，网页靠它把问题页与提问追踪对应起来；`date` 为提问日期；`title` 是正式、书面的页标题，也是提问追踪中这个提问的标题，概括解答的内容，不照抄口语化的提问。
-- 正文先给结论，再说明各部分之间的关系：为什么需要这几部分、它们如何组合成结论。各部分本身的讲解只链接，不重复。
-- 二级小标题是知识点，规则与节相同（行末写 ID，各问题页之间不得重复，永不修改），至少一个；读者在网页上逐个标注是否已学会。
-- 网页在问题页末尾自动列出「学习路径」（组成解答的各节，按提问记录的 `step` 排列，带学习进度），在学习足迹的提问追踪中把问题页列在最前；问题页的知识点与各节的知识点全部学会后，这个提问才算自动解决。正文中不必再手写阅读顺序的列表。
-- 各节节末的提问记录会给出这个问题页的入口。`npx lod check` 检查问题页的格式、`q` 是否与某节的提问记录相同、链接是否有效。
+- `q` is **word for word** the `q` in the question records of the sections that make up the answer; the site matches them by it. `date` is the date of the question. `title` is the formal page title and also the title of the question in the tracker: it summarises the answer and does not copy a colloquial question. A page in another language than the reader's also gets `lang`.
+- Give the conclusion first, then how the parts relate: why they are needed and how they combine. Link to the parts; do not repeat them.
+- Second-level headings are knowledge points under the same rules as in sections (ID at the end of the line, unique across question pages, never changed). At least one is required.
+- The site lists the learning path at the end of the page (the sections, by `step`, with progress) and puts the page first in the question tracker. The question resolves itself when all points of the page and the sections are learned. Do not write a reading order by hand.
+- The question records at the end of each section link to the page. `npx lod check` verifies the format, that `q` matches a record, and the links.
 
-## 一次编写多节：分给子代理时
+## Writing several sections at once with subagents
 
-批量编写、按学习目标编写一整门课，或一个提问引出较多节时，常把各章分给几个子代理同时写。子代理之间看不到彼此正在写的内容，第四步「已有讲解就链接过去」「沿用已建立的类比」都依赖已写好的节，同时写时会失效：相邻两章各自从头讲同一个概念，同一个量用两种符号，同一个术语有两种译法，同一个定义宽窄不同。所以由主会话统一协调：
+For batch writing, a whole course for a goal, or a question with many sections, chapters are often given to subagents that write at the same time. They cannot see each other's unfinished work, so the rules "link to an existing explanation" and "keep the established analogy" fail: neighbouring chapters explain the same concept from scratch, one quantity gets two symbols, one term two translations, definitions differ in scope. The main session therefore coordinates:
 
-1. **派发前，主会话先写一份写作约定**，存为数据目录中的 `.cache/briefs/<课程>-<日期>.md`（`.cache/` 不提交），把路径交给每个子代理，要求先读再写。约定包括：
-   - **概念归属**：本次涉及的每个核心概念由哪一节负责讲解，写成「概念 → 节路径」。写之前每个概念先按第一步第 6 条用 `npx lod find` 查全书：书中（包括其他课程）已经讲解过的，归属就是那一处，本次各节只链接过去，约定中写明它的路径与知识点 ID。其他节用到它时只用一两句话交代够用的部分，并链接到负责的那一节，不重新展开。负责的节尚未写好也照样按约定的路径写链接。
-   - **知识点 ID**：会被别的节链接的知识点，在约定中预先定好 ID，负责的子代理必须照用，链接方才能写到 `#<知识点ID>`；没有预定 ID 的只链接到节。
-   - **记号与术语**：全书统一的符号（例如参数一律记作 $\theta$，向量一律用粗体）、英文术语的译名、贯穿全书的类比。先读本课程已写的节，已有的写法照样沿用，不另起一套。
-   - **分工与边界**：每个子代理负责哪几节；相邻各章各讲到哪里为止，交界处的内容归哪一边。
-   - 本次的 `q`、`title`、`kind`、`date`（追问与勘误另有 `follows`、`correction`），要求逐字照抄（见第四步 `questions`）。
-2. **按依赖顺序分批**：后面的章节要用到前面章节的概念时，先写完前面的一批，再派后面的一批，让后写的子代理读到真实写好的内容，再写链接与沿用的说法。互不依赖的章节（例如各赛道的岗位章节、各国的招聘流程）可以同批写。
-3. **子代理只写文件，不提交、不构建、不推送**；全部写完后，由主会话按第五步统一检查、提交、构建与推送。子代理之间不改同一个文件。
-4. **全部写完后做一轮一致性审校**，再进入第五步。由主会话亲自做，或另派一个子代理（只给写作约定与本次写的各节，不给其他子代理的汇报）。逐条对照写作约定检查：
-   - 同一个概念是否在两节中都完整讲解（只应在负责的节中讲，其他节改为一两句话加链接）；
-   - 与全书其他课程是否重复：本次新写的每个知识点，用 `npx lod find` 查它讲解的核心概念，其他课程已有专门讲解或加粗定义的，按第一步第 6 条处理；
-   - 符号、译名、类比是否与约定一致；
-   - 同一个概念在各节中的定义、条件与结论是否相互矛盾；
-   - 相邻两章交界处是否有遗漏或重叠；
-   - 后面的节用到前面的概念时，是否已链接到负责的节；
-   - 同一节内一个符号是否表示两个量（例如 $g$ 既是激活函数又是某个门的候选值），同一个下标是否既表示位置又表示类别；
-   - 数字与事实是否正确：例句的字数与词数、年份、参数量、复杂度，文中的算例逐个验算；
-   - 汇总性的节（总表、对照表、全书小结）是否列全了各节讲过的内容，自称完整的就必须完整；
-   - 链接到其他课程的地方，两门课对同一事物的说法是否一致（例如一门课说「平移等变」，另一门课不能说成「平移不变」）。
-   发现的问题当场改正。**内容上的取舍由你决定，不交给读者**：读者正在学这些内容，无法判断符号怎么统一、要不要补写缺的一节、某个数据是否过时。拿不准的事实联网核实后改正；符号与写法按全书主流统一；缺的前置知识就补写那一节。给子代理的指令中不得写「需要读者决定的只汇报」；子代理拿不准的交回主会话，由主会话核实并决定。只有读者本人才知道的事（学习目标、偏好、个人信息）才问读者。改完再运行 `npx lod check`（它检查知识点 ID 与站内链接，内容上的重复与矛盾只能靠这一轮审校）。
+1. **Before handing out work, write a brief** to `.cache/briefs/<course>-<date>.md` in the data directory (`.cache/` is not committed) and give every subagent its path, to be read before writing. It contains:
+   - **Who explains what**: for every core concept, the one section that explains it ("concept → section path"). Look each one up with `npx lod find` first (step 1, item 6): if the book, including other courses, already explains it, that place is responsible; give its path and ID, and the new sections only link to it. Other sections use a sentence or two and a link. The link is written even if the target is not finished yet.
+   - **Knowledge point IDs**: fix in advance the IDs that other sections link to; the responsible subagent must use them. Where no ID is fixed, link to the section only.
+   - **Notation and terms**: symbols used throughout (such as $\theta$ for parameters, bold for vectors), translations of terms, analogies that run through the book. Read the written sections first and keep what is there.
+   - **Division and boundaries**: which sections each subagent writes, where neighbouring chapters stop, and who covers what lies between.
+   - The `q`, `title`, `kind` and `date` (plus `follows` and `correction` for follow-ups and errata), to be copied word for word.
+2. **Work in batches by dependency.** When later chapters use concepts of earlier ones, finish the earlier batch first, so that later writers can read the real text. Independent chapters (tracks, countries) can go in one batch.
+3. **Subagents only write files; they do not commit, build or push.** The main session does step 5 when everything is written. No two subagents change the same file.
+4. **When everything is written, do one consistency review** before step 5, yourself or with a separate subagent that gets only the brief and the new sections, not the writers' reports. Check against the brief:
+   - Is a concept fully explained in two sections? (Only the responsible one explains; the others are reduced to a sentence or two and a link.)
+   - Does anything duplicate other courses? Look up the core concept of every new knowledge point with `npx lod find` and apply step 1, item 6.
+   - Do symbols, translations and analogies match the brief?
+   - Do definitions, conditions and conclusions of a concept contradict each other between sections?
+   - Is anything missing or repeated where chapters meet?
+   - Do later sections link to the responsible section when they use an earlier concept?
+   - Within a section, does one symbol stand for two quantities (such as $g$ for both an activation function and a gate's candidate value), or one index for both position and class?
+   - Are numbers and facts right: word and character counts of examples, years, parameter counts, complexity? Recalculate every worked example.
+   - Do summary sections (overview tables, comparisons, recaps) cover everything the sections taught? What claims to be complete must be complete.
+   - Where a text links to another course, do both say the same about the same fact (not "translation equivariant" in one and "translation invariant" in the other)?
 
-## 手写稿：读者拍照上传的推导
+   Correct what you find at once. **Decisions about content are yours, not the reader's**: the reader is still learning this and cannot judge which symbol to use, whether a missing section is needed, or whether a figure is out of date. Verify uncertain facts online and correct them; unify notation to what most of the book uses; write missing prerequisites. Never tell subagents to "only report what the reader should decide": they hand doubts back to the main session, which verifies and decides. Ask the reader only what only the reader can know (goals, preferences, personal details). Then run `npx lod check` again (it checks IDs and links; repetition and contradictions are found only by this review).
 
-读者在纸上手推（数学、物理居多），拍照发来。识别就用你自己的视觉能力，不调用其他识别工具。
+## Handwriting: photos of the reader's derivations
 
-1. **存原图**：对话中附带的照片，Claude Code 会存为文件并给出路径（手机与云端会话中通常在 `~/.claude/uploads/` 下）。用 `npx lod image <照片路径> scans/<课程>-<节>-<日期>-<序号>.jpg` 整理后存入数据目录（摆正方向、长边缩到 2000 像素、去掉含拍摄地点的元数据）。找不到照片文件时，告诉读者原图未能保存，正文照常编写。
-2. **转写成正文**：把推导写成 LaTeX，放进它所属的节（按第一步定位；读者是在补全或验证书中的某个推导时，就放在那个推导处）。转写时：
-   - 保留读者的推导顺序与思路，不替换成教材的标准证明；读者的写法有错误或跳步时，在正文中写出正确的推导，并在回复中指出原稿哪一步有问题、为什么。
-   - 字迹看不清的地方不猜：在回复中逐处列出，请读者确认；正文中先按最合理的读法写，确认后再修订。
-3. **放原稿入口**：在这段推导的末尾放 `<Scan src="/scans/文件名.jpg" title="推导的简短说明" date="YYYY-MM-DD" />`（前后各空一行）。网页上显示为缩略图加说明的按钮，点开可全屏查看、放大到实际大小。同一推导有多页时，每页一个 `<Scan>`，按顺序排列。
-4. frontmatter 的 `questions` 中照常记一条，`q` 写读者这次推导要解决的问题。
+The reader works something out on paper (mostly mathematics and physics) and sends a photo. Read it with your own vision; use no other recognition tool.
 
-## 第五步：检查、提交、推送、回复
+1. **Keep the original.** Claude Code saves photos attached to the conversation as files and gives their path (on phones and in cloud sessions usually under `~/.claude/uploads/`). Run `npx lod image <photo path> scans/<course>-<section>-<date>-<number>.jpg` to store it in the data directory (straightened, long side 2000 pixels, metadata with the location removed). If there is no file, tell the reader that the original could not be saved, and write the text as usual.
+2. **Turn it into text**: write the derivation in LaTeX in the section it belongs to (step 1; if the reader is completing or checking a derivation in the book, put it there).
+   - Keep the reader's order and reasoning; do not replace it with the textbook proof. If there is an error or a skipped step, write the correct derivation in the text, and say in the reply which step was wrong and why.
+   - Do not guess unreadable parts: list each one in the reply and ask. Meanwhile write the most plausible reading and revise after confirmation.
+3. **Add the original**: at the end of the derivation put `<Scan src="/scans/file-name.jpg" title="short description" date="YYYY-MM-DD" />` with a blank line before and after. The site shows a button with a thumbnail that opens it full screen. Several pages get one `<Scan>` each, in order.
+4. Record the question in `questions` as usual; `q` is what the derivation is meant to solve.
 
-本地网页与线上网页是同一份构建产物。本地网页的用处是让读者不必等推送和 CI 就能看到新内容，所以按下面的顺序做：每个问题只构建一次，构建完成时读者的本地网页就已更新，推送后线上网页才跟上。
+## Step 5: check, commit, push, reply
 
-1. 在数据目录运行 `npx lod check`，有问题当场修好；提示 skill 副本过期时运行 `npx lod skill`。
-2. 提交：`git -C <数据目录> add courses questions profile.md .claude/skills && git -C <数据目录> commit -m "learn(<课程>): <节号> <动作>：<问题摘要>"`。每次提问对应一次提交，教科书的每次变迁都可追溯。网页上的修订标记（新增绿色、修改斜线、删除红色）就是从这些提交中读出的以往版本与当前版本的比较，所以修订时直接改原文，不要为了「保留旧说法」把旧段落留在正文里。只提交数据目录，不在提问所在的项目中提交任何东西。
-3. 合并别人刚推送的内容：`git -C <数据目录> pull --rebase origin main`。
-4. 构建：`npx lod build`（在数据目录中运行；同时生成本地与线上的同一份文件，并校验所有站内链接）。构建完成即更新读者的本地网页；在 git 工作树中构建时也直接更新读者打开的主目录中的网页。失败就修，修好后 `git commit --amend --no-edit`，再构建。
-5. 推送：`git -C <数据目录> push origin HEAD:main`。被拒绝（又有别人先推送了）时回到第 3 步。
-6. 在 git 工作树中写作时，推送后运行 `npx lod sync`：它把读者打开的主目录快进到刚推送的提交（推送时 git 钩子也会在后台做同样的事）。第 4 步输出「将在推送后由 lod sync 更新」时，它还会把这份构建装为读者的本地网页。它输出了原因（如主目录有未提交的改动）时，告诉读者。在主目录中写作时不必运行。
-7. 在对话里简短回复：
-   - 放在了哪里：课程、章、节、知识点，附两个**直达知识点**的链接（读者点开即滚动到该小标题）：本地网页为 `npx lod where` 给出的本地网页地址加 `#/<课程>/<章>/<节>#<知识点ID>`（在 git 工作树中写作时，它给出的是读者实际打开的主目录中的网页，不是工作树里的副本；不要自己拼工作树的路径）；线上网页为 `lod.config.json` 的 `site` 加 `#/<课程>/<章>/<节>#<知识点ID>`，推送后约 1 分钟同步（未配置 `site` 时只给本地链接）。改动涉及多个知识点或多节（例如补写了前置节，又在原节加了链接）时，每处都给链接，先列读者应当先读的那一处。写了问题页时，先给问题页的链接（`#/questions/<ID>`），再按阅读顺序列出各节。
-   - 做了什么：新增、补写，还是修订；修订时说明改了哪里、为什么原来的写法让人看不懂。
-   - 用两三句话直接回答问题的核心，方便读者不切换窗口也能先看到结论。回复用读者提问的语言，与课程语言无关。
-   - 若新建了课程，说明大纲依据哪本教材、共多少章多少节。
+The local and the online page are the same build. The local page exists so that the reader sees new content without waiting for the push and CI. In this order, each question needs one build, the local page is up to date as soon as it finishes, and the online page follows after the push:
 
-## 不适用的情况
+1. Run `npx lod check` in the data directory and fix every problem. If it says that the copy of the skill is outdated, run `npx lod skill`.
+2. Commit: `git -C <data directory> add courses questions profile.md .claude/skills && git -C <data directory> commit -m "learn(<course>): <section number> <action>: <summary of the question>"` (leave out paths that do not exist). One commit per question keeps every change of the textbook traceable. The revision marks on the site come from comparing these commits, so revise the text directly and do not keep old passages. Commit only in the data directory, never in the project where the question was asked.
+3. Merge what others have just pushed: `git -C <data directory> pull --rebase origin main`.
+4. Build: `npx lod build` in the data directory (it creates the local and online files and verifies all internal links). When it finishes, the reader's local page is updated, also when you build in a Git worktree. If it fails, fix the cause, `git commit --amend --no-edit`, and build again.
+5. Push: `git -C <data directory> push origin HEAD:main`. If it is rejected because someone else pushed first, go back to item 3.
+6. When working in a Git worktree, run `npx lod sync` after the push: it brings the reader's main directory to the pushed commit (a Git hook does the same in the background). If the build said that the local page will be updated by lod sync after a push, this also installs it. If it prints a reason why it could not (such as uncommitted changes in the main directory), tell the reader. Not needed when writing in the main directory.
+7. Reply briefly in chat, in the language of the question:
+   - Where it is: course, chapter, section, knowledge point, with two links **straight to the point**. Local: the local page address printed by `npx lod where` plus `#/<course>/<chapter>/<section>#<point-id>` (in a worktree it prints the page the reader actually opens; do not construct the worktree path yourself). Online: `site` in `lod.config.json` plus the same, up to date about a minute after the push (only the local link if `site` is not configured). For several points or sections, link each, the one to read first at the top. With a question page, link it first (`#/questions/<ID>`), then the sections in reading order.
+   - What you did: added, written or revised. For a revision, what changed and why the old text was hard to understand.
+   - The core of the answer in two or three sentences, so that the reader has the conclusion without switching windows.
+   - If a course was created: which textbook the outline follows, and how many chapters and sections it has.
 
-用户要排查或修改当前项目的代码、讨论本工具本身或产品想法时，不走这个流程。
+## When not to use this
+
+When the user wants the current project's code debugged or changed, or discusses this tool itself or product ideas.

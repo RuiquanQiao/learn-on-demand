@@ -59,7 +59,7 @@ test('问题页：标题、提问原话、正文、知识点状态按钮与按�
     links: [...document.querySelectorAll('.lod-qpage .lod-qt-path a')].map((a) => a.getAttribute('href')),
     note: document.querySelector('.lod-qpage-note').textContent,
   }))
-  assert.equal(info.title, '隧道模式下两层 IP 首部的来源与 ESP 载荷不可读的原因 | 辑知')
+  assert.equal(info.title, '隧道模式下两层 IP 首部的来源与 ESP 载荷不可读的原因 | 按需学习')
   assert.equal(info.h1, '隧道模式下两层 IP 首部的来源与 ESP 载荷不可读的原因')
   assert.match(info.crumb, /学习足迹.*综合解答/)
   assert.match(info.ask, /^隧道模式下外层 IP 首部/)

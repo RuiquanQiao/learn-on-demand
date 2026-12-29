@@ -5,16 +5,16 @@ import { IconButton, IconClose, IconSearch } from './icons.jsx'
 import { lockScroll } from './Popover.jsx'
 import { mergeSearch } from '../lib/split.mjs'
 import { useSearchData, requestSearch } from './content.js'
+import { ui } from './i18n.js'
 
 const NONE = []
 const keyOf = (r) => r.page.r + '#' + r.sec.a
 
 /** 正文无法加载时的提示：问题页不属于课程，单独说明 */
-function failedText(keys) {
-  const courses = keys.filter((k) => k !== 'questions').length
-  const parts = [courses > 0 && `${courses} 门课程`, keys.includes('questions') && '问题页'].filter(Boolean).join('与')
-  return `${parts}的正文无法加载，这些内容暂只搜索标题与小标题。`
-}
+const failedText = (keys) => ui.search.failedText(keys.filter((k) => k !== 'questions').length, keys.includes('questions'))
+
+/** 结果的位置说明；构建时写成与语言无关的数据（见 lib/content.mjs） */
+const crumb = (c) => (c[0] === 'section' ? ui.search.crumb(...c.slice(1)) : c[0] === 'question' ? ui.question.summary : ui.search.course)
 
 export default function Search({ onClose }) {
   // 打开搜索时同时加载标题索引与各课程的正文（见 app/content.js）：标题索引先到，先按标题与小标题给出结果，
@@ -61,7 +61,7 @@ export default function Search({ onClose }) {
   }
 
   return (
-    <div className="lod-search" role="dialog" aria-modal="true" aria-label="搜索">
+    <div className="lod-search" role="dialog" aria-modal="true" aria-label={ui.nav.search}>
       <div className="lod-search-mask" onClick={onClose} />
       <div className="lod-search-panel">
         <div className="lod-search-bar">
@@ -70,44 +70,42 @@ export default function Search({ onClose }) {
             ref={input}
             className="lod-search-input"
             type="text"
-            placeholder="搜索全部课程的标题与正文"
-            aria-label="搜索全部课程的标题与正文"
+            placeholder={ui.search.placeholder}
+            aria-label={ui.search.placeholder}
             autoComplete="off"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onKey}
           />
-          <IconButton icon={IconClose} label="关闭" className="lod-search-close" onClick={onClose} />
+          <IconButton icon={IconClose} label={ui.close} className="lod-search-close" onClick={onClose} />
         </div>
         {sd.titles === 'ready' && pending > 0 && (
           <div className="lod-search-status" role="status">
             <span className="lod-search-progress" style={{ width: `${(100 * sd.loaded) / sd.total}%` }} aria-hidden="true" />
-            <span>
-              正在加载正文（已加载 {sd.loaded} / {sd.total}），已显示标题与小标题中的结果，正文中的结果将陆续补充。
-            </span>
+            <span>{ui.search.partial(sd.loaded, sd.total)}</span>
           </div>
         )}
         {sd.titles === 'ready' && pending === 0 && sd.failed > 0 && (
           <div className="lod-search-status is-failed" role="status">
             <span>{failedText(sd.failedOf)}</span>
             <button type="button" className="lod-btn" onClick={requestSearch}>
-              重试
+              {ui.retry}
             </button>
           </div>
         )}
         <div className="lod-search-list" role="listbox" ref={list}>
-          {sd.titles === 'loading' && <p className="lod-search-empty">正在加载搜索索引……</p>}
+          {sd.titles === 'loading' && <p className="lod-search-empty">{ui.search.loading}</p>}
           {sd.titles === 'failed' && (
             <div className="lod-search-empty lod-load-failed">
-              <p>无法加载搜索索引。</p>
+              <p>{ui.search.failed}</p>
               <button type="button" className="lod-btn" onClick={requestSearch}>
-                重试
+                {ui.retry}
               </button>
             </div>
           )}
-          {sd.titles === 'ready' && !q.trim() && <p className="lod-search-empty">输入关键词，搜索全部课程的标题与正文。</p>}
+          {sd.titles === 'ready' && !q.trim() && <p className="lod-search-empty">{ui.search.hint}</p>}
           {sd.titles === 'ready' && q.trim() && !results.length && (
-            <p className="lod-search-empty">{pending > 0 ? '标题与小标题中暂无结果，正在搜索正文……' : '无相关结果。'}</p>
+            <p className="lod-search-empty">{pending > 0 ? ui.search.pending : ui.search.none}</p>
           )}
           {results.map((r, i) => (
             <a
@@ -123,8 +121,8 @@ export default function Search({ onClose }) {
               }}
             >
               <span className="lod-search-path">
-                {r.page.c}
-                {r.page.stub ? '　未编写' : ''}
+                {crumb(r.page.c)}
+                {r.page.stub ? ui.gap + ui.search.stub : ''}
               </span>
               <span className="lod-search-title">
                 {r.page.t}
@@ -146,13 +144,13 @@ export default function Search({ onClose }) {
         <div className="lod-search-foot">
           <span>
             <kbd>↑</kbd>
-            <kbd>↓</kbd> 切换
+            <kbd>↓</kbd> {ui.search.keyMove}
           </span>
           <span>
-            <kbd>Enter</kbd> 打开
+            <kbd>Enter</kbd> {ui.search.keyOpen}
           </span>
           <span>
-            <kbd>Esc</kbd> 关闭
+            <kbd>Esc</kbd> {ui.search.keyClose}
           </span>
         </div>
       </div>

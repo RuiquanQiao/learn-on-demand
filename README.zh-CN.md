@@ -1,6 +1,8 @@
 <div align="center">
 
-# 辑知（learn-on-demand）
+<img src="docs/brand/icon.svg" alt="" width="72">
+
+# 按需学习 · Learn on Demand
 
 **碎片化摄入，系统化存放。**
 
@@ -8,11 +10,12 @@
 
 [![CI](https://github.com/RuiquanQiao/learn-on-demand/actions/workflows/ci.yml/badge.svg)](https://github.com/RuiquanQiao/learn-on-demand/actions/workflows/ci.yml)
 ![Agent Skill](https://img.shields.io/badge/Agent%20Skill-Claude%20Code%20%7C%20skills%20CLI-3b3b8f)
+![Languages](https://img.shields.io/badge/interface-English%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-d0402a)
 ![Offline](https://img.shields.io/badge/reader-single%20HTML%20file%2C%20works%20offline-2f6b55)
 
 [English](README.md) · 简体中文
 
-<img src="docs/images/section.png" alt="节页面：编号小标题、每个知识点旁的学习状态按钮、右侧本节目录" width="880">
+<img src="docs/images/zh/section.png" alt="节页面：编号小标题、每个知识点旁的学习状态按钮、右侧本节目录" width="880">
 
 </div>
 
@@ -20,7 +23,7 @@
 
 对话窗口里的回答，问完就沉进聊天记录；教科书能留下来，却不会因为读者没看懂而改写。
 
-learn-on-demand 由一个 [Agent Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) 和一个阅读网页组成。在任何项目文件夹里提出概念性问题时，智能体不再充当聊天机器人，而是充当**个人教科书的作者与编辑**：
+「按需学习」由一个 [Agent Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) 和一个阅读网页组成。在任何项目文件夹里提出概念性问题时，智能体不再充当聊天机器人，而是充当**个人教科书的作者与编辑**：
 
 - 判断问题属于哪门**课程**、哪一**节**。新课程先按权威教材（例如计算机网络课程按 Kurose & Ross）搭好完整大纲。
 - 该节已讲过而读者仍未看懂时，**直接修订原文**，使第一次读这一节的读者也能读懂，而不是在末尾追加问答。
@@ -30,14 +33,20 @@ learn-on-demand 由一个 [Agent Skill](https://docs.claude.com/en/docs/agents-a
 
 全书只为一位读者编写。读者画像（`profile.md`）记录读者的背景与偏好的讲解方式，个性化正是本工具的意义所在。
 
+## 语言
+
+- **可用任何语言提问、写书。** `lod.config.json` 中的 `lang` 记录读者的语言，新课程、提问标题与读者画像都使用它；个别课程可另设语言（课程 `index.md` 中的 `lang`），例如中文读者的英文课程。
+- **阅读网页提供简体中文与英文界面**，默认跟随浏览器，可在「阅读设置」中切换；命令行 `lod` 跟随数据仓库或系统的语言。
+- 新增界面语言：复制 `app/locales/en.js` 并翻译，在 `app/i18n.js` 中登记；测试会报告缺少的条目。
+
 ## 功能
 
 | | |
 | --- | --- |
-| <img src="docs/images/gallery.png" alt="课程总览" width="420"> | **课程总览。** 每张课程卡片以小方格展示整门课程的大纲：亮色为已学会，中间色为已编写，暗色为尚未编写。「继续学习」卡片始终指向下一处该读的内容。 |
-| <img src="docs/images/revisions.png" alt="修订标记" width="420"> | **修订标记。** 从 Git 历史读出以往版本：新增为绿色竖条，修改为斜线竖条，删除的内容以红底显示在原位置。可与上次阅读时的版本对比。 |
-| <img src="docs/images/progress.png" alt="学习概况" width="420"> | **知识点与学习进度。** 每个二级小标题是一个带固定 ID 的知识点，可标为学习中、已学会或暂时搁置。「学习概况」页汇总今日、近 30 天与各课程的进度。 |
-| <img src="docs/images/mobile-dark.png" alt="手机，深色模式" width="200"> | **手机、深色模式与阅读设置。** 窄屏版式完整可用；可切换配色、字体（思源宋体、思源黑体、霞鹜文楷、Computer Modern）与字号，设置保存在浏览器中。 |
+| <img src="docs/images/zh/gallery.png" alt="课程总览" width="420"> | **课程总览。** 每门课程是一张书封，以小方格展示整门课程的大纲：亮色为已学会，中间色为已编写，暗色为尚未编写。「继续学习」卡片始终指向下一处该读的内容。 |
+| <img src="docs/images/zh/revisions.png" alt="修订标记" width="420"> | **修订标记。** 从 Git 历史读出以往版本：新增为绿色竖条，修改为斜线竖条，删除的内容以红底显示在原位置。可与上次阅读时的版本对比。 |
+| <img src="docs/images/zh/progress.png" alt="学习概况" width="420"> | **知识点与学习进度。** 每个二级小标题是一个带固定 ID 的知识点，可标为学习中、已学会或暂时搁置。「学习概况」页汇总今日、近 30 天与各课程的进度。 |
+| <img src="docs/images/zh/mobile-dark.png" alt="手机，深色模式" width="200"> | **手机、深色模式与阅读设置。** 窄屏版式完整可用；可切换配色、字体（思源宋体、思源黑体、霞鹜文楷、Computer Modern）与字号，设置保存在浏览器中。 |
 
 此外：
 
@@ -84,7 +93,7 @@ npx skills add RuiquanQiao/learn-on-demand -g
 **2. 新建学习数据仓库：**
 
 ```bash
-npx --yes github:RuiquanQiao/learn-on-demand init ~/learning --site https://<用户名>.github.io/learning/
+npx --yes github:RuiquanQiao/learn-on-demand init ~/learning --site https://<用户名>.github.io/learning/ --lang zh
 cd ~/learning && npm install
 ```
 
@@ -102,7 +111,7 @@ cd ~/learning && npm install
 
 ```text
 learning/
-├─ lod.config.json          # { "site": "https://<用户名>.github.io/learning/" }
+├─ lod.config.json          # { "site": "https://<用户名>.github.io/learning/", "lang": "zh" }
 ├─ profile.md               # 读者画像：讲到多深、用什么类比
 ├─ courses/
 │  ├─ computer-networks/
@@ -140,10 +149,12 @@ AH 与 ESP 的区别：ESP 还负责加密。
 
 | 命令 | 作用 |
 | --- | --- |
-| `lod init [目录] [--site <网址>]` | 新建或登记学习数据仓库，并设为默认 |
+| `lod init [目录] [--site <网址>] [--lang <语言>]` | 新建或登记学习数据仓库，并设为默认 |
 | `lod where` | 显示数据目录、本地网页与线上网址 |
 | `lod outline [课程]` | 列出全部课程，或输出某门课程的完整大纲 |
 | `lod scaffold <大纲.yaml>` | 按大纲建立课程骨架，不覆盖已有文件 |
+| `lod find <名称> [<别名> ...]` | 查一个概念在全书中讲在哪里、在哪里定义或提到 |
+| `lod links <节>` | 列出链接到某一节的各节 |
 | `lod check` | 检查 frontmatter、知识点 ID、参考教材、链接与引用的文件 |
 | `lod build` | 构建 `dist/`（供发布）与 `local-site/`（供双击打开） |
 | `lod image <照片> <目标>` | 摆正照片、缩小尺寸、去掉含拍摄地点的元数据，存入 `courses/public/` |
@@ -166,7 +177,7 @@ npm run test:local       # 构建后用无头浏览器测试网页
 
 - **读者不需要 localhost。** 阅读的始终是一个文件或一个网址，而不是开发服务器。
 - **不使用浏览器自带外观的组件。** 菜单、提示、图片查看器与状态按钮均为自行实现，支持键盘操作，并在窄屏下测试。
-- **界面用语正式、书面。** 界面目前只有简体中文。
+- **界面用语正式、书面。** 组件中没有写死的文字，各语言的文案逐项对应。
 
 ## 现状
 

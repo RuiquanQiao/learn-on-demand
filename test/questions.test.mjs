@@ -1,4 +1,5 @@
 // 问题页（综合解答）：读取、构建、按需加载、检查、提问追踪、站内链接索引
+import './zh.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -55,7 +56,7 @@ test('问题页：从 questions/ 读出，渲染为不编节号的页面，二�
   const page = c.pages['questions/gpu-speed']
   assert.match(page.html, /<section class="lod-kp-sec" data-kp="gpu-answer">/)
   assert.deepEqual(page.outline.map((h) => [h.level, h.num]), [[2, '1'], [3, '1.1'], [4, '']])
-  assert.ok(c.search.some((e) => e.r === 'questions/gpu-speed' && e.t === 'GPU 训练快于 CPU 的原因' && e.c === '综合解答'))
+  assert.ok(c.search.some((e) => e.r === 'questions/gpu-speed' && e.t === 'GPU 训练快于 CPU 的原因' && e.c[0] === 'question'))
   const { main, files } = splitContent({ ...c, site: '' })
   assert.deepEqual(main.questions.map((q) => q.id), ['gpu-speed'])
   const file = files.find((f) => f.name === main.files.courses.questions)

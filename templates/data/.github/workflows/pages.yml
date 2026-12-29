@@ -1,4 +1,4 @@
-name: 发布网页
+name: Publish website
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 
-# 连续推送时只构建最新的一次：新的推送到来时取消还在进行的构建与发布
+# Build only the latest of several quick pushes: a new push cancels the build and deployment in progress
 concurrency:
   group: pages-build
   cancel-in-progress: true
@@ -19,9 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # 取完整历史：网页上的修订标记要从 Git 中读出各节以往的版本
+          # Full history: the revision marks on the site are read from earlier versions in Git
           fetch-depth: 0
-      # 构建缓存（各节渲染结果、修订比较、字体裁剪）：没改的节不再重新计算，见 learn-on-demand 的 lib/cache.mjs
+      # Build cache (rendered sections, revision comparison, subset fonts): unchanged sections are not computed again
       - uses: actions/cache@v6
         with:
           path: .git/lod-cache
@@ -30,10 +30,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      # 按 package-lock.json 安装与本地完全相同版本的构建工具
+      # Install exactly the same tool version as on your computer, from package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npx lod check
-      # 构建网页（dist/ 发布到线上；与本地双击打开的 local-site/ 为同一份文件）
+      # dist/ is published; it is identical to local-site/, the copy you open by double-clicking
       - run: npx lod build
       - uses: actions/upload-pages-artifact@v5
         with:

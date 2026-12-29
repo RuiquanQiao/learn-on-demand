@@ -4,14 +4,14 @@ import { Menu, useDismiss } from './Popover.jsx'
 import { createPortal } from 'react-dom'
 import content from 'virtual:lod-content'
 import { href } from './route.js'
-import { LevelBar, LevelLegend, LevelText } from './Levels.jsx'
+import { ui } from './i18n.js'
+import { CourseCover, LevelBar, LevelLegend, LevelText } from './Levels.jsx'
 import { QuestionItem } from './Footprint.jsx'
 import { ICON_SIZE, IconCaret, IconExport, IconImport, IconArrow } from './icons.jsx'
 import { questionTracks } from '../lib/footprint.mjs'
 import { useProgress, setPointStatus, exportProgress, importProgress } from './progress-store.js'
 import {
   POINT_STATUSES,
-  STATUS_LABELS,
   statusOf,
   allPoints,
   countStatuses,
@@ -72,8 +72,8 @@ function useChoose(route, point, sectionPoints) {
     const today = learnedOn(after, dayKey(new Date())).length
     const allDone = sectionPoints.every((p) => statusOf(after, keyOf(route, p.id)) === 'learned')
     showToast({
-      title: `已学会 ${point.num}　${point.text}`,
-      detail: allDone && sectionPoints.length > 1 ? `本节的 ${sectionPoints.length} 个知识点已全部学会。今日已学会 ${today} 个知识点。` : `今日已学会 ${today} 个知识点。`,
+      title: ui.toast.learned(point.num, point.text),
+      detail: (allDone && sectionPoints.length > 1 ? ui.toast.sectionDone(sectionPoints.length) : '') + ui.toast.today(today),
     })
   }
   return [status, choose]
@@ -103,10 +103,10 @@ function KpButton({ route, point, sectionPoints, view }) {
     ref.current?.querySelector('[aria-haspopup]')?.focus()
   }
   const items = [
-    ...POINT_STATUSES.map((s) => ({ key: s, label: STATUS_LABELS[s], swatch: SWATCH[s], checked: status === s, onSelect: pick(s) })),
-    ...(status ? [{ key: 'sep', sep: true }, { key: 'clear', label: '清除状态', tone: 'muted', checked: false, onSelect: pick(null) }] : []),
+    ...POINT_STATUSES.map((s) => ({ key: s, label: ui.status[s], swatch: SWATCH[s], checked: status === s, onSelect: pick(s) })),
+    ...(status ? [{ key: 'sep', sep: true }, { key: 'clear', label: ui.status.clear, tone: 'muted', checked: false, onSelect: pick(null) }] : []),
   ]
-  const label = status ? STATUS_LABELS[status] : '标注状态'
+  const label = status ? ui.status[status] : ui.status.mark
   return (
     <span className={`lod-kp-chip-wrap is-${view}`} ref={ref}>
       <button
@@ -114,8 +114,8 @@ function KpButton({ route, point, sectionPoints, view }) {
         className={`lod-kp-chip is-${status || 'none'}`}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`${point.num} 的学习状态：${status ? STATUS_LABELS[status] : '尚未标注'}`}
-        data-tip={view === 'icon' ? `${point.num}　${label}` : undefined}
+        aria-label={ui.status.ofIs(point.num, ui.status[status || 'none'])}
+        data-tip={view === 'icon' ? point.num + ui.gap + label : undefined}
         onClick={() => setOpen((o) => !o)}
       >
         <i className="lod-kp-chip-dot" aria-hidden="true" />
@@ -123,7 +123,7 @@ function KpButton({ route, point, sectionPoints, view }) {
         {view !== 'icon' && <span className="lod-kp-chip-text">{label}</span>}
         {view !== 'icon' && <IconCaret />}
       </button>
-      {open && <Menu label={`${point.num} 的学习状态`} items={items} />}
+      {open && <Menu label={ui.status.of(point.num)} items={items} />}
     </span>
   )
 }
@@ -241,7 +241,7 @@ export function KnowledgePoints({ route, section, docRef, html }) {
 export function KpDot({ route, id }) {
   const progress = useProgress()
   const s = statusOf(progress, keyOf(route, id))
-  return <span className={`lod-kp-dot${s ? ' is-' + s : ''}`} role="img" aria-label={s ? STATUS_LABELS[s] : '尚未标注'} />
+  return <span className={`lod-kp-dot${s ? ' is-' + s : ''}`} role="img" aria-label={ui.status[s || 'none']} />
 }
 
 /** 某节已学会的知识点数 */
@@ -260,23 +260,28 @@ export function ContinueCard() {
   if (!target)
     return (
       <div className="lod-continue is-done">
-        <span className="lod-continue-label">继续学习</span>
-        <span className="lod-continue-title">已编写的知识点均已学会或暂时搁置</span>
-        <span className="lod-continue-meta">在 Claude Code 中提出新的问题后，新的知识点将出现在此处。今日已学会 {today} 个知识点。</span>
+        <span className="lod-continue-label">{ui.continue.label}</span>
+        <span className="lod-continue-title">{ui.continue.done}</span>
+        <span className="lod-continue-meta">{ui.continue.doneHint + ui.toast.today(today)}</span>
       </div>
     )
   const { point, reason } = target
   const course = content.courses.find((c) => c.slug === point.course)
   return (
-    <a className="lod-continue" href={href(point.route, point.id)} style={{ '--course': course?.color }}>
-      <span className="lod-continue-label">继续学习</span>
-      <span className="lod-continue-title">
-        <span className="lod-continue-num">{point.num}</span>
-        {point.text}
+    <a className="lod-continue" href={href(point.route, point.id)} style={{ '--course': course.color }}>
+      <CourseCover course={course} grid={false} mark className="lod-continue-cover" />
+      <span className="lod-continue-text">
+        <span className="lod-continue-label">{ui.continue.label}</span>
+        <span className="lod-continue-title">
+          <span className="lod-continue-num">{point.num}</span>
+          {point.text}
+        </span>
+        <span className="lod-continue-meta">
+          {(reason === 'learning' ? ui.continue.learning : ui.continue.next)(point.courseTitle) + (today > 0 ? ui.toast.today(today) : '')}
+        </span>
       </span>
-      <span className="lod-continue-meta">
-        《{point.courseTitle}》{reason === 'learning' ? '中最近标为学习中的知识点' : '中下一个尚未学习的知识点'}
-        {today > 0 ? `。今日已学会 ${today} 个知识点。` : '。'}
+      <span className="lod-continue-go" aria-hidden="true">
+        <IconArrow />
       </span>
     </a>
   )
@@ -305,20 +310,19 @@ function DailyChart({ days }) {
   const H = 110
   const gap = 4
   const bw = (W - gap * (days.length - 1)) / days.length
-  const label = (day) => `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日`
   const total = days.reduce((n, d) => n + d.n, 0)
   // 图形按宽度拉伸，文字放在 SVG 之外，窄屏时字号不随之缩小
   return (
     <figure className="lod-chart">
       <figcaption className="lod-chart-cap">
-        共 {total} 个，单日最多 {days.some((d) => d.n) ? max : 0} 个
+        {ui.progress.chartSum(total, days.some((d) => d.n) ? max : 0)}
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`近 ${days.length} 天每天学会的知识点数，共 ${total} 个`}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={ui.progress.chartLabel(days.length, total)}>
         {days.map((d, i) => {
           const h = d.n ? Math.max(4, (d.n / max) * (H - 6)) : 0
           const x = i * (bw + gap)
           return (
-            <g key={d.day} data-tip={`${label(d.day)}：${d.n} 个`}>
+            <g key={d.day} data-tip={ui.progress.chartDay(d.day, d.n)}>
               <rect x={x} y={0} width={bw} height={H} className="lod-chart-hit" />
               {d.n > 0 && <rect x={x} y={H - h} width={bw} height={h} className={i === days.length - 1 ? 'lod-chart-bar is-today' : 'lod-chart-bar'} />}
             </g>
@@ -326,8 +330,8 @@ function DailyChart({ days }) {
         })}
       </svg>
       <div className="lod-chart-ticks">
-        <span>{label(days[0].day)}</span>
-        <span>今天</span>
+        <span>{ui.md(days[0].day)}</span>
+        <span>{ui.today}</span>
       </div>
     </figure>
   )
@@ -341,9 +345,9 @@ function OpenQuestions({ progress }) {
   return (
     <section className="lod-psec">
       <div className="lod-psec-head">
-        <h2>待解决的提问</h2>
+        <h2>{ui.progress.openQuestions}</h2>
         <a className="lod-psec-more" href="#/footprint">
-          {open.length > 3 ? `全部 ${open.length} 个` : '学习足迹'}
+          {open.length > 3 ? ui.progress.all(open.length) : ui.nav.footprint}
           <IconArrow size="note" />
         </a>
       </div>
@@ -374,31 +378,31 @@ export function ProgressPage() {
     if (!file) return
     try {
       const merged = await importProgress(file)
-      setMessage({ ok: true, text: `已导入并合并学习记录，现有 ${Object.keys(merged.points).length} 个知识点带有状态。` })
+      setMessage({ ok: true, text: ui.progress.imported(Object.keys(merged.points).length) })
     } catch (err) {
-      setMessage({ ok: false, text: `导入失败：${err.message}` })
+      setMessage({ ok: false, text: ui.progress.importFailed(ui.progress.errors[err.code]?.(err.key) || err.message) })
     }
   }
 
   return (
     <div className="lod-page lod-index lod-progress">
       <header className="lod-page-head">
-        <h1>学习概况</h1>
-        <p className="lod-page-sub">今日成果、待解决的提问与各课程的进度。</p>
+        <h1>{ui.nav.progress}</h1>
+        <p className="lod-page-sub">{ui.progress.sub}</p>
       </header>
 
-      <section className="lod-stats" aria-label="统计">
+      <section className="lod-stats" aria-label={ui.progress.stats}>
         <div className="lod-stat is-main">
           <span className="lod-stat-num">{today}</span>
-          <span className="lod-stat-label">今日学会的知识点</span>
+          <span className="lod-stat-label">{ui.progress.statToday}</span>
         </div>
         <div className="lod-stat">
           <span className="lod-stat-num">{all.learned}</span>
-          <span className="lod-stat-label">累计学会的知识点</span>
+          <span className="lod-stat-label">{ui.progress.statLearned}</span>
         </div>
         <div className="lod-stat">
           <span className="lod-stat-num">{all.learning}</span>
-          <span className="lod-stat-label">学习中的知识点</span>
+          <span className="lod-stat-label">{ui.progress.statLearning}</span>
         </div>
       </section>
 
@@ -407,17 +411,17 @@ export function ProgressPage() {
       <OpenQuestions progress={progress} />
 
       <section className="lod-psec">
-        <h2>近 30 天每天学会的知识点</h2>
+        <h2>{ui.progress.daily}</h2>
         <DailyChart days={days} />
       </section>
 
       <section className="lod-psec">
-        <h2>学习中</h2>
-        {learning.length ? <PointList items={learning} /> : <p className="lod-muted">暂无学习中的知识点。在节页面的知识点旁将状态设为「学习中」后，将列在此处。</p>}
+        <h2>{ui.progress.learning}</h2>
+        {learning.length ? <PointList items={learning} /> : <p className="lod-muted">{ui.progress.learningEmpty}</p>}
       </section>
 
       <section className="lod-psec">
-        <h2>各课程进度</h2>
+        <h2>{ui.progress.perCourse}</h2>
         <p className="lod-cp-legend">
           <LevelLegend />
         </p>
@@ -438,22 +442,22 @@ export function ProgressPage() {
 
       {shelved.length > 0 && (
         <section className="lod-psec">
-          <h2>暂时搁置</h2>
+          <h2>{ui.progress.shelved}</h2>
           <PointList items={shelved} />
         </section>
       )}
 
       <section className="lod-psec">
-        <h2>备份学习记录</h2>
-        <p className="lod-muted">学习记录保存在当前浏览器中，不同浏览器、不同设备之间互不相通。更换浏览器或清除浏览器数据之前，请先导出备份；导入时与现有记录合并，不会覆盖。</p>
+        <h2>{ui.progress.backup}</h2>
+        <p className="lod-muted">{ui.progress.backupHint}</p>
         <div className="lod-backup">
           <button type="button" className="lod-btn" onClick={exportProgress}>
             <IconExport size="text" />
-            导出
+            {ui.progress.export}
           </button>
           <button type="button" className="lod-btn" onClick={() => fileRef.current.click()}>
             <IconImport size="text" />
-            导入
+            {ui.progress.import}
           </button>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={onImport} />
         </div>

@@ -2,33 +2,23 @@
 // 「跟随课程」表示使用 AI 新建课程时为该课程选定的配色与字体。
 import { useEffect, useState } from 'react'
 
+import { LOCALES } from './i18n.js'
+
 const KEY = 'lod-settings'
 
+// 各项的名称与说明在 app/locales/ 的 settings 中，按 value 对应
 export const SCHEMES = [
-  { value: 'course', label: '跟随课程' },
-  { value: 'green', label: '墨绿', swatch: ['#1f6b52', '#e9f3ee'] },
-  { value: 'indigo', label: '靛蓝与琥珀', swatch: ['#3346b8', '#d48806'] },
-  { value: 'mono', label: '黑白', swatch: ['#000000', '#ffffff'] },
+  { value: 'course' },
+  { value: 'green', swatch: ['#1f6b52', '#e9f3ee'] },
+  { value: 'indigo', swatch: ['#3346b8', '#d48806'] },
+  { value: 'mono', swatch: ['#000000', '#ffffff'] },
 ]
-export const FONTS = [
-  { value: 'course', label: '跟随课程', note: '各课程自有的字体' },
-  { value: 'hei', label: '思源黑体', note: '无衬线，屏幕显示最清晰' },
-  { value: 'song', label: '思源宋体', note: '衬线，近似印刷书籍' },
-  { value: 'kai', label: '霞鹜文楷', note: '手写风格' },
-  { value: 'cmu', label: 'Computer Modern', note: 'LaTeX 默认字体' },
-]
-export const SIZES = [
-  { value: 16, label: '小' },
-  { value: 17, label: '中' },
-  { value: 18, label: '大' },
-  { value: 20, label: '特大' },
-]
-export const THEMES = [
-  { value: 'auto', label: '跟随系统' },
-  { value: 'light', label: '浅色' },
-  { value: 'dark', label: '深色' },
-]
-export const DEFAULTS = { scheme: 'course', font: 'course', size: 17, theme: 'auto' }
+export const FONTS = ['course', 'hei', 'song', 'kai', 'cmu'].map((value) => ({ value }))
+export const SIZES = [16, 17, 18, 20].map((value) => ({ value }))
+export const THEMES = ['auto', 'light', 'dark'].map((value) => ({ value }))
+// 界面语言：auto 按学习数据目录的 lang 或浏览器的语言决定（见 app/i18n.js）
+export const LANGS = ['auto', ...Object.keys(LOCALES)].map((value) => ({ value }))
+export const DEFAULTS = { scheme: 'course', font: 'course', size: 17, theme: 'auto', lang: 'auto' }
 
 export function loadSettings() {
   try {
@@ -39,6 +29,7 @@ export function loadSettings() {
       font: pick(FONTS, s.font, DEFAULTS.font),
       size: pick(SIZES, s.size, DEFAULTS.size),
       theme: pick(THEMES, s.theme, DEFAULTS.theme),
+      lang: pick(LANGS, s.lang, DEFAULTS.lang),
     }
   } catch {
     return { ...DEFAULTS }

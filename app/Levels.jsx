@@ -1,6 +1,8 @@
 // 三级亮度的进度显示：已学会最亮，已编写（已开辟）未学会次之，未编写最暗。
 import { useProgress } from './progress-store.js'
-import { levelTotals, sectionLevel, levelText } from '../lib/progress.mjs'
+import { levelTotals, sectionLevel } from '../lib/progress.mjs'
+import { ui } from './i18n.js'
+import { Mark } from './Brand.jsx'
 
 const pct = (n, d) => (d ? (n / d) * 100 : 0)
 
@@ -13,11 +15,11 @@ export function useCourseLevels(course) {
 /** 进度的文字说明 */
 export function LevelText({ course }) {
   // 两部分各自不折行，放不下时在逗号之后换行
-  const parts = levelText(useCourseLevels(course)).split('，')
+  const parts = ui.level.parts(useCourseLevels(course))
   return parts.map((p, i) => (
     <span key={i} className="lod-level-part">
       {p}
-      {i < parts.length - 1 && '，'}
+      {i < parts.length - 1 && ui.comma}
     </span>
   ))
 }
@@ -33,7 +35,7 @@ export function LevelBar({ course, sections, label = true }) {
     <span
       className="lod-lbar"
       role="img"
-      aria-label={label ? levelText(t) : undefined}
+      aria-label={label ? ui.level.parts(t).join(ui.comma) : undefined}
       aria-hidden={label ? undefined : true}
     >
       <span className="lod-lbar-written" style={{ width: `${written}%` }} />
@@ -54,7 +56,7 @@ export function CourseGrid({ course }) {
             <span
               className="lod-grid-ch"
               style={{ '--learned': `${pct(t.learned, t.total)}%`, '--written': `${pct(t.written, t.total)}%` }}
-              data-tip={`第 ${ch.number} 章　${ch.title}：已编写 ${t.written} / ${t.total} 节`}
+              data-tip={ui.level.chapterTip(ch.number, ch.title, t)}
             />
             {ch.sections.map((s) => {
               const l = sectionLevel(course.slug, s, progress)
@@ -64,7 +66,7 @@ export function CourseGrid({ course }) {
                   key={s.slug}
                   className={`lod-grid-cell is-${level}`}
                   style={l.written ? { '--f': l.learned } : undefined}
-                  data-tip={`${s.number}　${s.title}：${l.known ? '已掌握' : level === 'learned' ? '已学会' : level === 'written' ? '已编写' : '未编写'}`}
+                  data-tip={ui.level.sectionTip(s.number, s.title, ui.level[l.known ? 'known' : level])}
                 />
               )
             })}
@@ -75,21 +77,32 @@ export function CourseGrid({ course }) {
   )
 }
 
+/** 一册书的封面：书脊、书名（可省）与大纲缩略图，用于课程墙、课程首页与「继续学习」；mark 为真时印上标志 */
+export function CourseCover({ course, title = false, grid = true, mark = false, className = '' }) {
+  return (
+    <span className={`lod-cover${className ? ' ' + className : ''}`} style={{ '--course': course.color }}>
+      {mark && <Mark size="button" />}
+      {title && <span className="lod-card-title">{course.title}</span>}
+      {grid && <CourseGrid course={course} />}
+    </span>
+  )
+}
+
 /** 三级亮度的图例 */
 export function LevelLegend() {
   return (
     <span className="lod-legend">
       <span>
         <i />
-        已学会或已掌握
+        {ui.level.legendLearned}
       </span>
       <span>
         <i className="is-written" />
-        已编写，尚未学会
+        {ui.level.legendWritten}
       </span>
       <span>
         <i className="is-none" />
-        未编写
+        {ui.level.legendNone}
       </span>
     </span>
   )

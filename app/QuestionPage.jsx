@@ -3,27 +3,26 @@
 import { useMemo, useRef } from 'react'
 import content from 'virtual:lod-content'
 import { href } from './route.js'
+import { ui, locale, localizeDoc } from './i18n.js'
+import { htmlLang } from '../lib/lang.mjs'
 import { useProgress } from './progress-store.js'
 import { KnowledgePoints } from './Progress.jsx'
 import { QuestionPath } from './Footprint.jsx'
 import { questionTracks } from '../lib/footprint.mjs'
 import { dayKey } from '../lib/progress.mjs'
 
-const md = (day) => `${Number(day.slice(0, 4))} 年 ${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日`
-const STATE = { open: '尚未开始', learning: '学习中', resolved: '已解决', shelved: '暂时搁置' }
-
 function Head({ question }) {
   return (
     <>
       <p className="lod-crumb">
-        <a href={href('footprint')}>学习足迹</a>
+        <a href={href('footprint')}>{ui.nav.footprint}</a>
         <span aria-hidden="true">›</span>
-        <span>综合解答</span>
+        <span>{ui.question.summary}</span>
       </p>
-      <h1 className="lod-sec-title">{question.title}</h1>
+      <h1 className="lod-sec-title" lang={htmlLang(question.lang)}>{question.title}</h1>
       <figure className="lod-qpage-ask">
         <blockquote className="lod-qtext">{question.q}</blockquote>
-        <figcaption>{md(question.date)}的提问</figcaption>
+        <figcaption>{ui.question.askedOn(question.date)}</figcaption>
       </figure>
     </>
   )
@@ -35,21 +34,22 @@ export function QuestionLoading({ question, failed, retry }) {
       <Head question={question} />
       {failed ? (
         <div className="lod-load-failed" role="alert">
-          <p>无法加载此页内容。</p>
+          <p>{ui.question.failed}</p>
           <button type="button" className="lod-btn" onClick={retry}>
-            重试
+            {ui.retry}
           </button>
         </div>
       ) : (
         <p className="lod-loading" role="status">
-          正在加载此页内容……
+          {ui.question.loading}
         </p>
       )}
     </article>
   )
 }
 
-export function QuestionPage({ question, html }) {
+export function QuestionPage({ question, html: raw }) {
+  const html = useMemo(() => localizeDoc(raw), [raw, locale]) // eslint-disable-line react-hooks/exhaustive-deps
   const docRef = useRef(null)
   const progress = useProgress()
   const today = dayKey(new Date())
@@ -61,21 +61,21 @@ export function QuestionPage({ question, html }) {
   return (
     <article className="lod-page lod-section lod-qpage">
       <Head question={question} />
-      <div className="lod-doc" ref={docRef} dangerouslySetInnerHTML={{ __html: html }} />
+      <div className="lod-doc" lang={htmlLang(question.lang)} ref={docRef} dangerouslySetInnerHTML={{ __html: html }} />
       <KnowledgePoints route={question.route} section={question} docRef={docRef} html={html} />
       <footer className="lod-sec-foot">
         <section aria-labelledby="lod-qpage-path">
-          <h2 id="lod-qpage-path">学习路径</h2>
+          <h2 id="lod-qpage-path">{ui.question.pathTitle}</h2>
           {parts.length > 0 ? (
             <>
               <p className="lod-qpage-note">
-                组成本解答的各部分分别在以下各节中讲解，按顺序阅读即可。
-                {track && `此提问${STATE[track.status]}${track.total > 0 ? `，已学会 ${track.learned}/${track.total} 个知识点` : ''}。`}
+                {ui.question.pathNote}
+                {track && ui.question.pathState(track.status, track.learned, track.total)}
               </p>
-              <QuestionPath places={parts} label="组成本解答的各节，按学习顺序排列" />
+              <QuestionPath places={parts} label={ui.question.pathLabel} />
             </>
           ) : (
-            <p className="lod-qpage-note">暂无与此提问对应的节。</p>
+            <p className="lod-qpage-note">{ui.question.pathEmpty}</p>
           )}
         </section>
       </footer>

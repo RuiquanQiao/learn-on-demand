@@ -5,6 +5,7 @@ export const ICON_SIZE = {
   text: 16, // 按钮文字旁
   button: 18, // 只有图标的按钮
   window: 20, // 全屏查看器等窗口级按钮
+  brand: 26, // 顶栏的标志（图形按 26 格绘制，见 Brand.jsx）
   toast: 28, // 提示中的对勾
 }
 

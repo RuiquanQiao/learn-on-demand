@@ -1,4 +1,5 @@
 // 图片与原始手稿：渲染、导出、检查、照片整理、skill 同步
+import './zh.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

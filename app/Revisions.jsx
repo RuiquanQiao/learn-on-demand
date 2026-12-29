@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import content, { pageOf } from './content.js'
 import { formerMap, renameRouteKeys } from '../lib/formerly.mjs'
 import { useDismiss } from './Popover.jsx'
+import { ui, localizeDoc } from './i18n.js'
 import { IconButton, IconCheck, IconClose, IconHistory } from './icons.jsx'
 
 /* ---------- 状态：当前节的对比设置，顶栏、面板、正文共用 ---------- */
@@ -59,11 +60,6 @@ function update(patch) {
 export const useRevisions = (route) => useSyncExternalStore(subscribe, () => snapshot(route))
 
 const total = (v) => v.added.length + v.modified.length + v.deleted.reduce((n, d) => n + d.old.length, 0)
-const pad = (n) => String(n).padStart(2, '0')
-function formatTime(iso) {
-  const d = new Date(iso)
-  return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日 ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
 function markRead(s) {
   markSeen(s.route, s.rev.h)
   update({ unread: false, base: '' })
@@ -76,13 +72,13 @@ export function RevisionButton({ route }) {
   return (
     <IconButton
       icon={IconHistory}
-      label="修订记录"
+      label={ui.revisions.title}
       className="lod-rev-btn-top"
       aria-expanded={s.open}
       aria-controls="lod-rev-panel"
       onClick={() => update({ open: !s.open })}
     >
-      {s.unread && <span className="lod-dot" role="img" aria-label="有未读修订" />}
+      {s.unread && <span className="lod-dot" role="img" aria-label={ui.revisions.unread} />}
     </IconButton>
   )
 }
@@ -101,50 +97,45 @@ export function RevisionPanel({ route }) {
   const v = s.rev.versions.find((x) => x.h === s.base)
   const choose = (h) => update({ base: h })
   return (
-    <aside id="lod-rev-panel" className="lod-rev-panel" ref={ref} aria-label="修订记录">
+    <aside id="lod-rev-panel" className="lod-rev-panel" ref={ref} aria-label={ui.revisions.title}>
       <div className="lod-panel-head">
-        <span>修订记录</span>
-        <IconButton icon={IconClose} label="关闭" className="lod-panel-close" onClick={close} />
+        <span>{ui.revisions.title}</span>
+        <IconButton icon={IconClose} label={ui.close} className="lod-panel-close" onClick={close} />
       </div>
-      <p className="lod-rev-intro">选择一个以往版本，正文中将标出此后的修改。</p>
-      <div className="lod-rev-list" role="group" aria-label="对比版本">
+      <p className="lod-rev-intro">{ui.revisions.intro}</p>
+      <div className="lod-rev-list" role="group" aria-label={ui.revisions.versions}>
         <button type="button" className="lod-rev-item" aria-pressed={!s.base} onClick={() => choose('')}>
-          <span className="lod-rev-item-title">不标出修改</span>
-          <span className="lod-rev-item-note">正文按当前版本显示</span>
+          <span className="lod-rev-item-title">{ui.revisions.off}</span>
+          <span className="lod-rev-item-note">{ui.revisions.offNote}</span>
         </button>
         {s.rev.versions.map((x) => {
-          const counts = [
-            ['新增', x.added.length],
-            ['修改', x.modified.length],
-            ['删除', x.deleted.reduce((n, d) => n + d.old.length, 0)],
-          ].filter((c) => c[1] > 0)
           return (
             <button key={x.h} type="button" className="lod-rev-item" data-h={x.h} aria-pressed={s.base === x.h} onClick={() => choose(x.h)}>
               <span className="lod-rev-item-title">
-                {formatTime(x.date)}
-                {x.h === s.lastRead && <span className="lod-rev-badge">上次阅读时</span>}
+                {ui.dateTime(new Date(x.date))}
+                {x.h === s.lastRead && <span className="lod-rev-badge">{ui.revisions.lastRead}</span>}
               </span>
-              <span className="lod-rev-item-note">此后{counts.map(([l, n]) => `${l} ${n} 处`).join('，')}</span>
+              <span className="lod-rev-item-note">{ui.revisions.since(x.added.length, x.modified.length, x.deleted.reduce((n, d) => n + d.old.length, 0))}</span>
             </button>
           )
         })}
       </div>
       {v && v.modified.length > 0 && (
         <button type="button" role="switch" className="lod-switch lod-rev-old-switch" aria-checked={s.mode === 'old'} onClick={() => update({ mode: s.mode === 'old' ? 'mark' : 'old' })}>
-          同时显示修改前的原文
+          {ui.revisions.showOld}
           <span className="lod-switch-track" aria-hidden="true" />
         </button>
       )}
       {v && (
         <p className="lod-rev-legend" aria-hidden="true">
-          <span><i className="lod-rev-swatch is-add" />新增</span>
-          <span><i className="lod-rev-swatch is-mod" />修改</span>
-          <span><i className="lod-rev-swatch is-del" />删除或修改前的原文</span>
+          <span><i className="lod-rev-swatch is-add" />{ui.revisions.added}</span>
+          <span><i className="lod-rev-swatch is-mod" />{ui.revisions.modified}</span>
+          <span><i className="lod-rev-swatch is-del" />{ui.revisions.removed}</span>
         </p>
       )}
       {s.unread && (
         <button type="button" className="lod-btn is-primary lod-rev-read" onClick={() => markRead(s)}>
-          标为已读
+          {ui.revisions.markRead}
         </button>
       )}
     </aside>
@@ -158,11 +149,9 @@ export function RevisionNotice({ route }) {
   const v = s.rev.versions.find((x) => x.h === s.lastRead)
   return (
     <p className="lod-rev-notice" role="status">
-      <span>
-        本节自上次阅读后有 {total(v)} 处修改{s.base === s.lastRead ? '，已在正文中标出' : ''}。
-      </span>
-      <IconButton icon={IconHistory} label="查看修订记录" className="lod-rev-notice-open" onClick={() => update({ open: true })} />
-      <IconButton icon={IconCheck} label="标为已读" className="lod-rev-notice-read" onClick={() => markRead(s)} />
+      <span>{ui.revisions.notice(total(v), s.base === s.lastRead)}</span>
+      <IconButton icon={IconHistory} label={ui.revisions.view} className="lod-rev-notice-open" onClick={() => update({ open: true })} />
+      <IconButton icon={IconCheck} label={ui.revisions.markRead} className="lod-rev-notice-read" onClick={() => markRead(s)} />
     </p>
   )
 }
@@ -180,8 +169,8 @@ function oldBlock(html, kind) {
   const el = document.createElement('div')
   el.className = `lod-rev-old is-${kind}`
   el.setAttribute('role', 'note')
-  el.setAttribute('aria-label', kind === 'del' ? '已删除的内容' : '修改前的原文')
-  el.innerHTML = html
+  el.setAttribute('aria-label', kind === 'del' ? ui.revisions.deletedNote : ui.revisions.oldNote)
+  el.innerHTML = localizeDoc(html)
   return el
 }
 

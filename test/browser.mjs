@@ -46,7 +46,8 @@ export function findBrowser() {
 }
 
 // puppeteer.launch 的共用选项
-export function launchOptions() {
+// lang：浏览器的首选语言，决定网页界面的默认语言（示例数据目录未登记语言）；测试默认为中文
+export function launchOptions({ lang = 'zh-CN' } = {}) {
   const executablePath = findBrowser()
   const shell = path.basename(executablePath).startsWith('chrome-headless-shell')
   if (!shell && process.platform === 'win32' && !process.env.CHROME_PATH) {
@@ -56,6 +57,6 @@ export function launchOptions() {
     executablePath,
     headless: shell ? 'shell' : true,
     // CI 容器中 Chrome 的沙箱不可用
-    args: process.env.CI ? ['--no-sandbox'] : [],
+    args: [`--accept-lang=${lang}`, ...(process.env.CI ? ['--no-sandbox'] : [])],
   }
 }

@@ -14,11 +14,15 @@ import { requireDataDir, readDataConfig, dataPaths } from './lib/data-dir.mjs'
 import { setSite } from './lib/export.mjs'
 import { inlineJson, splitContent } from './lib/split.mjs'
 import { openCache, cacheRoot } from './lib/cache.mjs'
+import { htmlLang, isZh, msg } from './lib/lang.mjs'
+import { BRAND } from './app/brand.js'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
 // 课程等学习数据在独立的数据目录中（见 lib/data-dir.mjs），产物也写回数据目录
 const data = dataPaths(requireDataDir())
-const { site } = readDataConfig(data.dir)
+const { site, lang } = readDataConfig(data.dir)
+// 网页的初始标题与语言（脚本运行前显示，也用于链接预览）：按读者的语言，未配置时为英文；打开后随界面语言更新
+const first = isZh(lang) ? 'zh' : 'en'
 setSite(site)
 const coursesDir = data.courses
 const VIRTUAL = 'virtual:lod-content'
@@ -28,8 +32,8 @@ const RESOLVED = '\0' + VIRTUAL
 const cache = process.env.LOD_NO_CACHE ? null : openCache(cacheRoot(data.dir))
 // 课程内容每次构建只读一遍；开发时课程文件变化后清空重读
 let built = null
-const content = () => (built ||= buildContent(coursesDir, { cache }))
-const split = () => (content().split ||= splitContent({ ...content(), site }))
+const content = () => (built ||= buildContent(coursesDir, { cache, lang: lang || undefined }))
+const split = () => (content().split ||= splitContent({ ...content(), site, lang }))
 
 /**
  * 课程结构作为虚拟模块内联进网页；各课程的正文与搜索索引写成 content/ 下按需加载的脚本（见 lib/split.mjs）。
@@ -38,14 +42,15 @@ const split = () => (content().split ||= splitContent({ ...content(), site }))
 function lodContent() {
   return {
     name: 'lod-content',
+    transformIndexHtml: { order: 'pre', handler: (html) => html.replace('%LOD_LANG%', htmlLang(first)).replace('%LOD_NAME%', BRAND[first].name) },
     resolveId(id) {
       if (id === VIRTUAL) return RESOLVED
     },
     load(id) {
       if (id !== RESOLVED) return
       const { broken, invalid } = content()
-      if (invalid.length) this.error('课程设置有误：\n' + invalid.join('\n'))
-      if (broken.length) this.error('教科书中有失效的站内链接：\n' + broken.join('\n'))
+      if (invalid.length) this.error(msg('课程设置有误：\n', 'Invalid course settings:\n') + invalid.join('\n'))
+      if (broken.length) this.error(msg('教科书中有失效的站内链接：\n', 'Broken internal links in the textbook:\n') + broken.join('\n'))
       return `export default ${inlineJson(split().main)}`
     },
     generateBundle() {
@@ -83,7 +88,7 @@ function allText() {
   const { courses, pages } = content()
   const appDir = path.join(root, 'app')
   const ui = fs
-    .readdirSync(appDir)
+    .readdirSync(appDir, { recursive: true })
     .filter((f) => /\.(jsx?|html)$/.test(f))
     .map((f) => fs.readFileSync(path.join(appDir, f), 'utf8'))
     .join('')

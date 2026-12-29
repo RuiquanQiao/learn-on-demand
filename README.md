@@ -1,11 +1,16 @@
 <div align="center">
 
-# learn-on-demand
+<img src="docs/brand/icon.svg" alt="" width="72">
+
+# Learn on Demand
+
+**Learned in fragments, kept as a system.**
 
 **Ask questions anywhere. Your AI agent turns the answers into a personal textbook that keeps getting better.**
 
 [![CI](https://github.com/RuiquanQiao/learn-on-demand/actions/workflows/ci.yml/badge.svg)](https://github.com/RuiquanQiao/learn-on-demand/actions/workflows/ci.yml)
 ![Agent Skill](https://img.shields.io/badge/Agent%20Skill-Claude%20Code%20%7C%20skills%20CLI-3b3b8f)
+![Languages](https://img.shields.io/badge/interface-English%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-d0402a)
 ![Offline](https://img.shields.io/badge/reader-single%20HTML%20file%2C%20works%20offline-2f6b55)
 
 English · [简体中文](README.zh-CN.md)
@@ -18,7 +23,7 @@ English · [简体中文](README.zh-CN.md)
 
 Answers in a chat window disappear into the scrollback. Textbooks stay, but they never adapt to what you didn't understand.
 
-learn-on-demand is an [Agent Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) plus a reader website. When you ask a conceptual question, in any project folder, the agent acts as **the author and editor of your own textbook** instead of a chatbot:
+Learn on Demand is an [Agent Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) plus a reader website. When you ask a conceptual question, in any project folder, the agent acts as **the author and editor of your own textbook** instead of a chatbot:
 
 - It finds which **course** and **section** the question belongs to. New courses start from the full outline of an authoritative textbook, such as Kurose & Ross for computer networks.
 - If the section already covers it and you still didn't get it, the agent **rewrites that passage** so a first-time reader would understand. It does not append a Q&A at the bottom.
@@ -28,11 +33,17 @@ learn-on-demand is an [Agent Skill](https://docs.claude.com/en/docs/agents-and-t
 
 The book is written for one reader: you. A reader profile records your background and how you like things explained. That personalisation is the whole point.
 
+## Languages
+
+- **You can ask, and have your book written, in any language.** `lang` in `lod.config.json` records your language. The agent uses it for new courses, question titles and your profile. A single course can use another language (`lang` in its `index.md`), for example an English course for a reader whose first language is Chinese.
+- **The reader interface is available in English and Simplified Chinese.** It follows your browser and can be changed in the reading settings. The `lod` command line follows your data repository or your system.
+- To add an interface language, copy `app/locales/en.js`, translate it, and add it to `app/i18n.js`. A test reports every missing entry.
+
 ## Features
 
 | | |
 | --- | --- |
-| <img src="docs/images/gallery.png" alt="Course wall" width="420"> | **Course wall.** Each course card shows its whole outline as a small map. Bright cells are learned, mid cells are written, dim cells are not written yet. A *Continue* card always points to the next thing to read. |
+| <img src="docs/images/gallery.png" alt="Course wall" width="420"> | **Course wall.** Each course is a book cover with its whole outline as a small map. Bright cells are learned, mid cells are written, dim cells are not written yet. A *Continue* card always points to the next thing to read. |
 | <img src="docs/images/revisions.png" alt="Revision marks" width="420"> | **Revision marks.** Earlier versions are read from Git history. Additions get a green bar, modifications a hatched bar, and deletions are shown in red in place. You can compare against the version you last read. |
 | <img src="docs/images/progress.png" alt="Learning overview" width="420"> | **Knowledge points and progress.** Every second-level heading is a knowledge point with a stable ID. Mark it *learning*, *learned* or *set aside*. The overview page shows today, the last 30 days and per-course progress. |
 | <img src="docs/images/mobile-dark.png" alt="Phone, dark mode" width="200"> | **Phones, dark mode, reading settings.** The layout works on narrow screens. You can switch colour schemes, typefaces (Source Han Sans/Serif, LXGW WenKai, Computer Modern) and font size. Settings are kept in the browser. |
@@ -82,7 +93,7 @@ You can also use the Claude Code plugin marketplace:
 **2. Create your data repository:**
 
 ```bash
-npx --yes github:RuiquanQiao/learn-on-demand init ~/learning --site https://<your-name>.github.io/learning/
+npx --yes github:RuiquanQiao/learn-on-demand init ~/learning --site https://<your-name>.github.io/learning/ --lang en
 cd ~/learning && npm install
 ```
 
@@ -100,7 +111,7 @@ cd ~/learning && npm install
 
 ```text
 learning/
-├─ lod.config.json          # { "site": "https://<you>.github.io/learning/" }
+├─ lod.config.json          # { "site": "https://<you>.github.io/learning/", "lang": "en" }
 ├─ profile.md               # reader profile: how deep, which analogies
 ├─ courses/
 │  ├─ computer-networks/
@@ -138,10 +149,12 @@ Run inside your data repository with `npx lod <command>`, or anywhere with `--da
 
 | Command | What it does |
 | --- | --- |
-| `lod init [dir] [--site <url>]` | Create or register a data repository and make it the default |
+| `lod init [dir] [--site <url>] [--lang <tag>]` | Create or register a data repository and make it the default |
 | `lod where` | Show the data directory, the local page and the online URL |
 | `lod outline [course]` | List courses, or print one course's full outline |
 | `lod scaffold <outline.yaml>` | Create a course skeleton from an outline, without overwriting anything |
+| `lod find <name> [<alias> ...]` | Find where the book explains, defines or mentions a concept |
+| `lod links <section>` | List the sections that link to a section |
 | `lod check` | Check frontmatter, knowledge-point IDs, references, links and referenced files |
 | `lod build` | Build `dist/` (for publishing) and `local-site/` (for double-clicking) |
 | `lod image <photo> <target>` | Straighten, resize and strip location metadata from a photo, then save it under `courses/public/` |
@@ -164,10 +177,10 @@ Design rules this project follows:
 
 - **No localhost for readers.** What you read is a file or a URL, never a dev server.
 - **No browser-native widgets.** Menus, tooltips, the image viewer and status controls are custom, keyboard accessible, and tested at narrow widths.
-- **Formal, written interface text.** The interface is currently in Simplified Chinese.
+- **Formal, written interface text.** No text is hard-coded in components; every language file has the same entries.
 
 ## Status
 
-Early and used daily by its author. Learning progress is stored in the browser for now; you can export and import it from the overview page. Sync across devices is planned. The reader interface is Chinese only.
+Early and used daily by its author. Learning progress is stored in the browser for now; you can export and import it from the overview page. Sync across devices is planned.
 
 No license has been chosen yet, so all rights are reserved by default.

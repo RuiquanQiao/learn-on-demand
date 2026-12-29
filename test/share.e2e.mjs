@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import puppeteer from 'puppeteer-core'
-import { findBrowser } from './browser.mjs'
+import { launchOptions } from './browser.mjs'
 
 const base = pathToFileURL(path.resolve('.cache/fixture-data/local-site', 'index.html')).href
 const VPN = '#/computer-networks/security/ipsec-vpn'
@@ -13,7 +13,7 @@ const ONLINE = 'https://example.github.io/learning/#/computer-networks/security/
 
 let browser
 before(async () => {
-  browser = await puppeteer.launch({ executablePath: findBrowser(), headless: true, args: process.env.CI ? ['--no-sandbox'] : [] })
+  browser = await puppeteer.launch(launchOptions())
 })
 after(async () => browser && browser.close())
 

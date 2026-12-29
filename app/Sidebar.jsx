@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { href } from './route.js'
 import { IconChevron } from './icons.jsx'
 import { startsPart } from '../lib/export.mjs'
+import { htmlLang } from '../lib/lang.mjs'
+import { ui } from './i18n.js'
 
 /** 课程目录。当前节所在的章和含已编写节的章默认展开，其余折叠；每章均可手动展开或折叠。 */
 export default function Sidebar({ course, activePath, open }) {
@@ -19,7 +21,7 @@ export default function Sidebar({ course, activePath, open }) {
   }, [activePath, open])
 
   return (
-    <aside className={`lod-sidebar${open ? ' is-open' : ''}`} ref={ref} aria-label="课程目录">
+    <aside className={`lod-sidebar${open ? ' is-open' : ''}`} ref={ref} aria-label={ui.course.sidebar}>
       <a className={`lod-sb-course${activePath === course.slug ? ' is-active' : ''}`} href={href(course.slug)}>
         {course.title}
       </a>
@@ -30,7 +32,7 @@ export default function Sidebar({ course, activePath, open }) {
           return [
             // 部名（章的 part）：这一部的第一章之前
             startsPart(course.chapters, i) && (
-              <li key={`part-${ch.slug}`} className="lod-sb-part" lang={course.lang === 'en' ? 'en' : undefined}>
+              <li key={`part-${ch.slug}`} className="lod-sb-part" lang={htmlLang(course.lang)}>
                 {ch.part}
               </li>
             ),
@@ -44,7 +46,7 @@ export default function Sidebar({ course, activePath, open }) {
                   type="button"
                   className="lod-sb-toggle"
                   aria-expanded={isOpen}
-                  aria-label={`${isOpen ? '折叠' : '展开'}第 ${ch.number} 章`}
+                  aria-label={isOpen ? ui.course.fold(ch.number) : ui.course.unfold(ch.number)}
                   onClick={() => setExpanded((e) => ({ ...e, [ch.slug]: !isOpen }))}
                 >
                   <IconChevron open={isOpen} />

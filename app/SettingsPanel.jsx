@@ -1,19 +1,20 @@
 import { useEffect, useRef } from 'react'
-import { SCHEMES, FONTS, SIZES, THEMES, DEFAULTS } from './settings.js'
+import { SCHEMES, FONTS, SIZES, THEMES, LANGS, DEFAULTS } from './settings.js'
+import { ui, LOCALES } from './i18n.js'
 import { IconButton, IconClose, IconReset } from './icons.jsx'
 
-function Group({ legend, name, options, value, onChange, tiles = false, courseNote, courseColor }) {
+function Group({ legend, name, options, labels, notes = {}, value, onChange, tiles = false, courseNote, courseColor }) {
   return (
     <fieldset className="lod-set-group">
       <legend>{legend}</legend>
       <div className={`lod-set-list${tiles ? ' is-tiles' : ''}`}>
         {options.map((o) => {
-          const note = o.value === 'course' && courseNote ? courseNote : o.note
+          const note = o.value === 'course' && courseNote ? courseNote : notes[o.value]
           const swatch = o.value === 'course' && courseColor ? [courseColor] : o.swatch
           return (
             <label key={o.value} className="lod-set-option">
               <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
-              <span className="lod-set-label">{o.label}</span>
+              <span className="lod-set-label">{labels[o.value]}</span>
               {note && <span className="lod-set-note">{note}</span>}
               {swatch && (
                 <span className="lod-set-swatch" aria-hidden="true">
@@ -30,15 +31,15 @@ function Group({ legend, name, options, value, onChange, tiles = false, courseNo
   )
 }
 
-function Segmented({ legend, name, options, value, onChange }) {
+function Segmented({ legend, name, options, labels, value, onChange }) {
   return (
     <fieldset className="lod-set-group">
       <legend>{legend}</legend>
       <div className="lod-seg" role="radiogroup" aria-label={legend}>
         {options.map((o) => (
           <label key={o.value}>
-            <input type="radio" name={name} checked={value === o.value} onChange={() => onChange(o.value)} />
-            <span>{o.label}</span>
+            <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
+            <span>{labels[o.value]}</span>
           </label>
         ))}
       </div>
@@ -46,7 +47,7 @@ function Segmented({ legend, name, options, value, onChange }) {
   )
 }
 
-/** 阅读设置：按使用频率排列，常改的外观、字号在前，正文字体、配色在后 */
+/** 阅读设置：按使用频率排列，常改的外观、字号在前，正文字体、配色在后，界面语言通常只设一次，排在最后 */
 export default function SettingsPanel({ settings, update, course, onClose }) {
   const ref = useRef(null)
   useEffect(() => {
@@ -63,28 +64,34 @@ export default function SettingsPanel({ settings, update, course, onClose }) {
       document.removeEventListener('keydown', onKey)
     }
   }, [onClose])
-  const fontName = course && FONTS.find((f) => f.value === course.font)?.label
+  const t = ui.settings
+  const fontName = course && t.fonts[course.font]
+  // 各种语言以其自身的文字列出，看不懂当前界面的读者也能认出
+  const langs = { auto: t.langAuto, ...Object.fromEntries(Object.entries(LOCALES).map(([k, l]) => [k, l.langName])) }
   const isDefault = Object.keys(DEFAULTS).every((k) => settings[k] === DEFAULTS[k])
   return (
-    <div className="lod-settings" ref={ref} role="dialog" aria-label="阅读设置">
+    <div className="lod-settings" ref={ref} role="dialog" aria-label={t.title}>
       <div className="lod-set-head">
-        <span>阅读设置</span>
-        <IconButton icon={IconReset} label="恢复默认设置" className="lod-set-reset" disabled={isDefault} onClick={() => update(DEFAULTS)} />
-        <IconButton icon={IconClose} label="关闭" className="lod-set-close" onClick={onClose} />
+        <span>{t.title}</span>
+        <IconButton icon={IconReset} label={t.reset} className="lod-set-reset" disabled={isDefault} onClick={() => update(DEFAULTS)} />
+        <IconButton icon={IconClose} label={ui.close} className="lod-set-close" onClick={onClose} />
       </div>
       <div className="lod-set-body">
-        <Segmented legend="外观" name="theme" options={THEMES} value={settings.theme} onChange={(v) => update({ theme: v })} />
-        <Segmented legend="字号" name="size" options={SIZES} value={settings.size} onChange={(v) => update({ size: v })} />
+        <Segmented legend={t.theme} name="theme" options={THEMES} labels={t.themes} value={settings.theme} onChange={(v) => update({ theme: v })} />
+        <Segmented legend={t.size} name="size" options={SIZES} labels={t.sizes} value={settings.size} onChange={(v) => update({ size: v })} />
         <Group
-          legend="正文字体"
+          legend={t.font}
           name="font"
           options={FONTS}
+          labels={t.fonts}
+          notes={t.fontNotes}
           value={settings.font}
           onChange={(v) => update({ font: v })}
-          courseNote={fontName ? `本课程为${fontName}` : ''}
+          courseNote={fontName ? t.courseFont(fontName) : ''}
         />
-        <Group legend="配色" name="scheme" tiles options={SCHEMES} value={settings.scheme} onChange={(v) => update({ scheme: v })} courseColor={course?.color} />
-        <p className="lod-set-foot">设置保存在当前浏览器中。</p>
+        <Group legend={t.scheme} name="scheme" tiles options={SCHEMES} labels={t.schemes} value={settings.scheme} onChange={(v) => update({ scheme: v })} courseColor={course?.color} />
+        <Segmented legend={t.lang} name="lang" options={LANGS} labels={langs} value={settings.lang} onChange={(v) => update({ lang: v })} />
+        <p className="lod-set-foot">{t.foot}</p>
       </div>
     </div>
   )

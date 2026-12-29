@@ -2,7 +2,7 @@
   "name": "learn-on-demand",
   "version": "0.1.0",
   "private": true,
-  "description": "辑知（learn-on-demand）：在任何项目中向 AI 提问，知识编进个人教科书，生成可离线阅读的网页。",
+  "description": "Ask questions in any project, and your AI agent files the answers into a personal textbook you can read offline. 在任何项目中提问，知识编进个人教科书。",
   "type": "module",
   "repository": "github:RuiquanQiao/learn-on-demand",
   "bin": {
@@ -25,7 +25,7 @@
     "check": "node bin/lod.mjs check --data test/fixtures/data",
     "build": "node test/make-fixture.mjs && node bin/lod.mjs build --data .cache/fixture-data",
     "browser:install": "node scripts/install-browser.mjs",
-    "test:local": "npm run build && node --test test/site.e2e.mjs test/progress.e2e.mjs test/revisions.e2e.mjs test/share.e2e.mjs test/media.e2e.mjs test/footprint.e2e.mjs test/questions.e2e.mjs test/parts.e2e.mjs"
+    "test:local": "npm run build && node --test test/site.e2e.mjs test/progress.e2e.mjs test/revisions.e2e.mjs test/share.e2e.mjs test/media.e2e.mjs test/footprint.e2e.mjs test/questions.e2e.mjs test/parts.e2e.mjs test/i18n.e2e.mjs"
   },
   "dependencies": {
     "@fontsource/lxgw-wenkai": "^5.3.0",

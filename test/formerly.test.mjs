@@ -1,4 +1,5 @@
 // 课程改名与合并（index.md 的 formerly）与分部（章 index.md 的 part）
+import './zh.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

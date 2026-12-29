@@ -16,7 +16,8 @@ import { TipLayer } from './Popover.jsx'
 import ImageViewer from './ImageViewer.jsx'
 import { formerMap } from '../lib/formerly.mjs'
 import { IconButton, IconSearch, IconSun, IconMoon, IconMenu, IconType } from './icons.jsx'
-import { NAME } from './brand.js'
+import { ui, locale, applyLang } from './i18n.js'
+import { BrandLink, Colophon } from './Brand.jsx'
 
 // 公式共用的字形轮廓，全站只定义一次；正文公式中用 <use href="#mjg-…"> 引用（见 lib/math.mjs）
 const GLYPH_DEFS = Object.entries(content.glyphs || {})
@@ -36,6 +37,8 @@ export default function App() {
   const route = useRoute(FORMER)
   const page = resolve(content.courses, route.parts, content.questions)
   const [settings, update] = useSettings()
+  // 在渲染任何文字之前确定界面语言；本组件重新渲染时整个界面随之更新
+  applyLang(settings.lang)
   const dark = useDark(settings.theme)
   const toggleDark = () => update({ theme: dark ? 'light' : 'dark' })
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -75,17 +78,18 @@ export default function App() {
 
   useEffect(() => {
     const titles = {
-      gallery: '全部课程',
-      progress: '学习概况',
-      footprint: '学习足迹',
+      gallery: ui.nav.courses,
+      progress: ui.nav.progress,
+      footprint: ui.nav.footprint,
       course: page.course?.title,
-      chapter: page.chapter && `第 ${page.chapter.number} 章 ${page.chapter.title}`,
+      chapter: page.chapter && `${ui.chapter(page.chapter.number)} ${page.chapter.title}`,
       section: page.section && `${page.section.number} ${page.section.title}`,
       question: page.question?.title,
-      missing: '未找到此页面',
+      missing: ui.nav.missing,
     }
-    document.title = `${titles[page.kind]} | ${NAME}`
-  }, [route.path])
+    document.title = `${titles[page.kind]} | ${ui.name}`
+    document.documentElement.lang = ui.htmlLang
+  }, [route.path, locale])
 
   useEffect(() => {
     const onKey = (e) => {
@@ -121,27 +125,25 @@ export default function App() {
   return (
     <div className={`lod-app${inCourse ? ' has-sidebar' : ''}${page.kind === 'question' ? ' is-qpage' : ''}${pageData?.outline.length ? ' has-outline' : ''}`}>
       <header className="lod-top">
-        <a className="lod-brand" href="#/">
-          {NAME}
-        </a>
+        <BrandLink />
         {pageTools && <div className="lod-top-tools">{pageTools}</div>}
-        <nav className="lod-top-nav" aria-label="站点">
-          <button type="button" className="lod-search-btn" onClick={() => setSearchOpen(true)} onPointerEnter={requestSearch} onFocus={requestSearch} aria-label="搜索">
+        <nav className="lod-top-nav" aria-label={ui.nav.label}>
+          <button type="button" className="lod-search-btn" onClick={() => setSearchOpen(true)} onPointerEnter={requestSearch} onFocus={requestSearch} aria-label={ui.nav.search}>
             <IconSearch size="text" />
-            <span className="lod-search-btn-text">搜索</span>
+            <span className="lod-search-btn-text">{ui.nav.search}</span>
             <kbd>Ctrl K</kbd>
           </button>
           <a className={`lod-top-link lod-top-home${page.kind === 'gallery' ? ' is-current' : ''}`} href="#/">
-            全部课程
+            {ui.nav.courses}
           </a>
           <a className={`lod-top-link${page.kind === 'progress' ? ' is-current' : ''}`} href="#/progress">
-            学习概况
+            {ui.nav.progress}
           </a>
           <a className={`lod-top-link lod-top-fp${page.kind === 'footprint' ? ' is-current' : ''}`} href="#/footprint">
-            学习足迹
+            {ui.nav.footprint}
           </a>
-          <IconButton icon={IconType} label="阅读设置" className="lod-set-btn" onClick={() => setSettingsOpen(!settingsOpen)} aria-expanded={settingsOpen} />
-          <IconButton icon={dark ? IconSun : IconMoon} label={dark ? '切换为浅色外观' : '切换为深色外观'} className="lod-theme-btn" onClick={toggleDark} />
+          <IconButton icon={IconType} label={ui.nav.settings} className="lod-set-btn" onClick={() => setSettingsOpen(!settingsOpen)} aria-expanded={settingsOpen} />
+          <IconButton icon={dark ? IconSun : IconMoon} label={dark ? ui.nav.toLight : ui.nav.toDark} className="lod-theme-btn" onClick={toggleDark} />
         </nav>
       </header>
 
@@ -152,7 +154,7 @@ export default function App() {
           {inCourse && (
             <button type="button" className="lod-drawer-btn" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen}>
               <IconMenu size="text" />
-              目录
+              {ui.toc}
             </button>
           )}
           {/* 正文左侧放不下状态按钮时，当前知识点的状态按钮放在这里 */}
@@ -178,6 +180,7 @@ export default function App() {
           {page.kind === 'progress' && <ProgressPage />}
           {page.kind === 'footprint' && <FootprintPage />}
           {page.kind === 'missing' && <Missing course={page.course} />}
+          {['gallery', 'progress', 'footprint'].includes(page.kind) && <Colophon />}
         </main>
         {pageData?.outline.length > 0 && <AsideOutline route={route} outline={pageData.outline} />}
       </div>

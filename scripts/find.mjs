@@ -3,12 +3,13 @@
 // 写任何新知识点之前先查：已经讲解过的只链接过去，不在另一处再讲一遍。
 import { findConcept, formatFind } from '../lib/find.mjs'
 import { requireDataDir, dataPaths } from '../lib/data-dir.mjs'
+import { msg } from '../lib/lang.mjs'
 
 const args = process.argv.slice(2)
 const all = args.includes('--all')
 const terms = args.filter((a) => a !== '--all' && a.trim())
 if (!terms.length) {
-  console.error('用法：lod find <名称> [<另一个名称> ...] [--all]，例如 lod find 上下文窗口 "context window"')
+  console.error(msg('用法：lod find <名称> [<另一个名称> ...] [--all]，例如 lod find 上下文窗口 "context window"', 'Usage: lod find <name> [<another name> ...] [--all], for example lod find "context window" 上下文窗口'))
   process.exit(2)
 }
 const results = findConcept(dataPaths(requireDataDir()).courses, terms)

@@ -1,3 +1,4 @@
+import './zh.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -120,7 +121,7 @@ test('站内链接改为 # 路由，页内锚点补上本节路由，失效链�
 test('Demo 标签渲染为嵌入框，路径改为相对路径', () => {
   const r = renderSection('<Demo src="/demos/a.html" title="演示：甲" :height="300" />\n', opts)
   assert.match(r.html, /<iframe src="demos\/a\.html" title="演示：甲" style="height:300px"/)
-  assert.match(r.html, /在新标签页中打开/)
+  assert.match(r.html, /data-tip="lod-ui:openTab"/)
 })
 
 test('提示框、公式正常渲染', () => {

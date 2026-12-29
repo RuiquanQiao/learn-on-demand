@@ -3,6 +3,7 @@ import { href } from './route.js'
 import { KpDot } from './Progress.jsx'
 import { IconCaret } from './icons.jsx'
 import { visibleHeadings } from '../lib/outline.mjs'
+import { ui } from './i18n.js'
 
 /** 滚动时找出当前正在阅读的小标题。 */
 function useActiveHeading(outline) {
@@ -60,8 +61,8 @@ function OutlineList({ route, outline, active, onPick }) {
 export function AsideOutline({ route, outline }) {
   const active = useActiveHeading(outline)
   return (
-    <aside className="lod-aside" aria-label="本节目录">
-      <p className="lod-aside-title">本节目录</p>
+    <aside className="lod-aside" aria-label={ui.section.outline}>
+      <p className="lod-aside-title">{ui.section.outline}</p>
       <OutlineList route={route} outline={outline} active={active} />
     </aside>
   )
@@ -86,7 +87,7 @@ export function OutlineDropdown({ route, outline }) {
   return (
     <div className="lod-outline-dd" ref={ref}>
       <button type="button" className="lod-outline-dd-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-        本节目录
+        {ui.section.outline}
         <IconCaret open={open} />
       </button>
       {open && (
@@ -101,7 +102,7 @@ export function OutlineDropdown({ route, outline }) {
               setOpen(false)
             }}
           >
-            返回顶部
+            {ui.section.toTop}
           </a>
           <OutlineList route={route} outline={outline} active={active} onPick={() => setOpen(false)} />
         </div>

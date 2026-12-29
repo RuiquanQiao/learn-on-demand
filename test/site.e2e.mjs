@@ -51,11 +51,11 @@ test('本地版与线上版是同一个文件', () => {
 
 test('各类页面打开无脚本错误，标题正确', async () => {
   const cases = [
-    ['#/', '全部课程 | 辑知'],
-    ['#/computer-networks', '计算机网络 | 辑知'],
-    ['#/computer-networks/security', '第 8 章 计算机网络中的安全 | 辑知'],
-    [VPN, '8.7 网络层安全：IPsec 和虚拟专用网 | 辑知'],
-    ['#/computer-networks/nope', '未找到此页面 | 辑知'],
+    ['#/', '全部课程 | 按需学习'],
+    ['#/computer-networks', '计算机网络 | 按需学习'],
+    ['#/computer-networks/security', '第 8 章 计算机网络中的安全 | 按需学习'],
+    [VPN, '8.7 网络层安全：IPsec 和虚拟专用网 | 按需学习'],
+    ['#/computer-networks/nope', '未找到此页面 | 按需学习'],
   ]
   for (const [hash, title] of cases) {
     const { page, errors } = await open(hash)
@@ -335,7 +335,9 @@ test('课程主题：默认跟随课程的颜色与字体，课程墙卡片使�
   assert.equal(st.font, 'hei') // computer-networks 的 frontmatter 选定思源黑体
   assert.equal(st.course, '#2f6b55')
   assert.deepEqual(st.loaded, ['hei'], '只加载当前使用的字体')
-  assert.equal(await page.$eval('.lod-band', (e) => getComputedStyle(e).backgroundColor), 'rgb(47, 107, 85)')
+  // 横条为课程颜色的浅底深字，颜色由课程颜色算出
+  const hue = await page.$eval('.lod-band', (e) => { const [r, g, b] = getComputedStyle(e).color.match(/[\d.]+/g).map(Number); return g > b && b > r })
+  assert.ok(hue, '横条文字应为课程的绿色')
   await page.evaluate(() => (location.hash = '#/'))
   await page.waitForSelector('.lod-card')
   assert.equal(await page.$eval('.lod-card-cover', (e) => getComputedStyle(e).backgroundColor), 'rgb(47, 107, 85)')
@@ -510,7 +512,7 @@ test('英文课程：正文 lang 为 en，段首不缩进，左对齐、不断�
     const p = doc.querySelector('p'), s = getComputedStyle(p)
     return { zh, indent: s.textIndent, hyphens: s.hyphens, align: s.textAlign }
   })
-  assert.equal(r.zh.lang, null, '中文课程不设 lang，沿用页面的 zh-CN')
+  assert.equal(r.zh.lang, 'zh-CN', '正文总是写明自己的语言，界面语言可与之不同')
   assert.equal(r.indent, '0px')
   assert.equal(r.hyphens, 'manual')
   assert.equal(r.align, 'left')

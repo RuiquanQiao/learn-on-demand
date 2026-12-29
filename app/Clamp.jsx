@@ -2,6 +2,7 @@
 // 不用省略号，也不另起一行放「展开全文」：原文本来就可能含省略号，另起一行则看不出按钮属于哪段文字。
 import { useLayoutEffect, useRef, useState } from 'react'
 import { IconButton, IconCaret } from './icons.jsx'
+import { ui } from './i18n.js'
 
 /** @param {{ text: string, lines?: number, className?: string, toggle?: boolean }} props toggle 为假时只渐隐，不可展开（整张卡片是链接时） */
 export default function Clamp({ text, lines = 2, className = '', toggle = true }) {
@@ -29,7 +30,7 @@ export default function Clamp({ text, lines = 2, className = '', toggle = true }
           {text}
         </span>
         {toggle && (long || open) && (
-          <IconButton inline className="lod-clamp-toggle" label={open ? '收起' : '展开全文'} aria-expanded={open} onClick={() => setOpen(!open)}>
+          <IconButton inline className="lod-clamp-toggle" label={open ? ui.clamp.close : ui.clamp.open} aria-expanded={open} onClick={() => setOpen(!open)}>
             <IconCaret open={open} />
           </IconButton>
         )}

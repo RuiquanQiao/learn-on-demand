@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { lockScroll } from './Popover.jsx'
+import { ui } from './i18n.js'
 import { IconClose, IconPrev, IconNext, IconActual, IconFit } from './icons.jsx'
 
 export default function ImageViewer() {
@@ -66,7 +67,7 @@ export default function ImageViewer() {
   const item = view.items[view.index]
   const many = view.items.length > 1
   return createPortal(
-    <div className="lod-viewer" role="dialog" aria-modal="true" aria-label={item.caption || '查看图片'}>
+    <div className="lod-viewer" role="dialog" aria-modal="true" aria-label={item.caption || ui.viewer.label}>
       <div className="lod-viewer-bar">
         <span className="lod-viewer-cap">{item.caption}</span>
         {many && (
@@ -74,10 +75,10 @@ export default function ImageViewer() {
             {view.index + 1} / {view.items.length}
           </span>
         )}
-        <button type="button" className="lod-viewer-btn is-icon is-actual-btn" onClick={() => setActual((a) => !a)} aria-label={actual ? '适应窗口' : '实际大小'} data-tip={actual ? '适应窗口' : '实际大小'}>
+        <button type="button" className="lod-viewer-btn is-icon is-actual-btn" onClick={() => setActual((a) => !a)} aria-label={actual ? ui.viewer.fit : ui.viewer.actual} data-tip={actual ? ui.viewer.fit : ui.viewer.actual}>
           {actual ? <IconFit size="window" /> : <IconActual size="window" />}
         </button>
-        <button type="button" className="lod-viewer-btn is-icon" ref={closeRef} onClick={close} aria-label="关闭" data-tip="关闭（Esc）">
+        <button type="button" className="lod-viewer-btn is-icon" ref={closeRef} onClick={close} aria-label={ui.close} data-tip={ui.viewer.closeTip}>
           <IconClose size="window" />
         </button>
       </div>
@@ -89,10 +90,10 @@ export default function ImageViewer() {
       </div>
       {many && (
         <>
-          <button type="button" className="lod-viewer-nav is-prev" onClick={() => go(-1)} aria-label="上一张" data-tip="上一张（←）">
+          <button type="button" className="lod-viewer-nav is-prev" onClick={() => go(-1)} aria-label={ui.viewer.prev} data-tip={ui.viewer.prevTip}>
             <IconPrev size="window" />
           </button>
-          <button type="button" className="lod-viewer-nav is-next" onClick={() => go(1)} aria-label="下一张" data-tip="下一张（→）">
+          <button type="button" className="lod-viewer-nav is-next" onClick={() => go(1)} aria-label={ui.viewer.next} data-tip={ui.viewer.nextTip}>
             <IconNext size="window" />
           </button>
         </>

@@ -1,4 +1,5 @@
 // 本地网页自动更新：agent 在 git 工作树中写作并推送后，读者双击打开的主目录网页随之更新
+import './zh.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

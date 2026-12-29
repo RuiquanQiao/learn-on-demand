@@ -1,4 +1,5 @@
 // lod find：在全书中查找一个概念讲在哪里（写新知识点之前查，避免跨课程重复讲解）
+import './zh.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

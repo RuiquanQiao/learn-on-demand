@@ -179,7 +179,7 @@ test('状态刷新后保持；学习概况与继续学习指向最近标为学�
 
   await page.evaluate(() => (location.hash = '#/progress'))
   await page.waitForSelector('.lod-stats')
-  assert.equal(await page.title(), '学习概况 | 辑知')
+  assert.equal(await page.title(), '学习概况 | 按需学习')
   const nums = await page.$$eval('.lod-stat-num', (e) => e.map((x) => x.textContent))
   assert.deepEqual(nums.slice(0, 3), ['1', '1', '1'])
   assert.match(await page.$eval('.lod-continue', (e) => e.textContent), /8\.7\.3/)

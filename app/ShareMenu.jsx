@@ -6,6 +6,7 @@ import content, { pageOf, coursePages } from './content.js'
 import { onlineUrl, courseMarkdown, safeFileName, setSite, SITE_URL } from '../lib/export.mjs'
 import { showToast } from './Progress.jsx'
 import { IconButton, IconShare } from './icons.jsx'
+import { ui } from './i18n.js'
 
 setSite(content.site)
 
@@ -72,18 +73,18 @@ export function ShareButton({ course, route, title, section = true }) {
     // 学习数据目录未配置线上网址时，复制当前网页的地址
     const url = SITE_URL ? onlineUrl(route) : location.href.split('#')[0] + '#/' + route
     const ok = await copyText(url)
-    showToast(ok ? { title: '已复制链接', detail: url } : { title: '无法复制链接', detail: url })
+    showToast(ok ? { title: ui.share.copied, detail: url } : { title: ui.share.copyFailed, detail: url })
   }
   const items = [
-    { key: 'copy', label: '复制链接', note: SITE_URL ? '线上网址，他人可直接打开' : '本网页的地址', onSelect: act(copy) },
-    md && { key: 'md', label: '导出为 Markdown', note: section ? '本节正文与参考教材' : '已编写的各节，按目录顺序合并', onSelect: act(() => download(title, md)) },
-    section && md && { key: 'pdf', label: '打印或导出为 PDF', note: '在打印对话框中选择「另存为 PDF」', onSelect: act(() => printPage(title)) },
+    { key: 'copy', label: ui.share.copy, note: SITE_URL ? ui.share.copyOnline : ui.share.copyLocal, onSelect: act(copy) },
+    md && { key: 'md', label: ui.share.markdown, note: section ? ui.share.markdownSection : ui.share.markdownCourse, onSelect: act(() => download(title, md)) },
+    section && md && { key: 'pdf', label: ui.share.print, note: ui.share.printNote, onSelect: act(() => printPage(title)) },
   ].filter(Boolean)
 
   return (
     <div className="lod-top-pop" ref={ref}>
-      <IconButton icon={IconShare} label="分享与导出" className="lod-share-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
-      {open && <Menu label={section ? '分享本节' : '分享课程'} items={items} align="right" className="lod-share-menu" />}
+      <IconButton icon={IconShare} label={ui.share.button} className="lod-share-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
+      {open && <Menu label={section ? ui.share.section : ui.share.course} items={items} align="right" className="lod-share-menu" />}
     </div>
   )
 }

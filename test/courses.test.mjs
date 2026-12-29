@@ -1,3 +1,4 @@
+import './zh.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -6,7 +7,7 @@ import path from 'node:path'
 import { scaffold, validateOutline } from '../lib/scaffold.mjs'
 import { loadCourses, loadCourse, sectionStatus } from '../lib/courses.mjs'
 import { checkCourses } from '../lib/check.mjs'
-import { formatRef, formatDate, contrast, fallbackColor, PALETTE } from '../lib/format.mjs'
+import { formatRef, contrast, fallbackColor, PALETTE } from '../lib/format.mjs'
 import { buildContent } from '../lib/content.mjs'
 
 function tmpDir() {
@@ -125,15 +126,13 @@ test('空目录与不存在的目录都返回空课程列表', () => {
   assert.deepEqual(loadCourses(path.join(tmpDir(), 'none')), [])
 })
 
-test('formatRef 生成引用文字，formatDate 生成中文日期', () => {
+test('formatRef 生成引用文字', () => {
   const dir = tmpDir()
   scaffold(outline, dir)
   const [course] = loadCourses(dir)
   const section = course.chapters.find((c) => c.slug === 'security').sections[0]
   assert.equal(formatRef(course, section.refs[0]), 'Kurose, Ross，《Computer Networking》，第 8 版，第 8.7 节')
   assert.equal(formatRef(course, { source: 'x', loc: '1.1' }), 'x，1.1')
-  assert.equal(formatDate('2026-12-06'), '2026 年 12 月 6 日')
-  assert.equal(formatDate(''), '')
 })
 
 test('脚手架生成的课程首页与章首页只有 frontmatter，不含网页组件标签', () => {
@@ -216,7 +215,7 @@ test('课程语言：scaffold 写入 lang，构建默认 zh，check 拒绝未知
 
   const index = path.join(en, 'networks', 'index.md')
   fs.writeFileSync(index, fs.readFileSync(index, 'utf8').replace(/^lang: .*$/m, 'lang: english'))
-  assert.ok(checkCourses(en).problems.some((p) => p.includes('lang 只能是')))
+  assert.ok(checkCourses(en).problems.some((p) => p.includes('lang 应为语言标签')))
 })
 
 test('formatRef：英文课程用英文标点，书名加直引号', () => {

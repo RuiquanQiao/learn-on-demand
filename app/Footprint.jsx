@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import content from 'virtual:lod-content'
 import { href } from './route.js'
+import { ui, Rich, listed } from './i18n.js'
 import { useProgress, setPointStatus } from './progress-store.js'
 import { dayKey } from '../lib/progress.mjs'
 import { journal, snapshot, dayRange, totals, courseStart, courseStartAt, replayFrames, endOfDay, questionTracks } from '../lib/footprint.mjs'
@@ -10,9 +11,6 @@ import { IconButton, IconChevron, IconCaret, IconPlay, IconPause, IconArrow } fr
 import Clamp from './Clamp.jsx'
 import { Menu, useDismiss } from './Popover.jsx'
 
-const WEEK = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
-const md = (day) => `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日`
-const weekday = (day) => WEEK[new Date(`${day}T12:00:00`).getDay()]
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /* ---------- 版图：某天结束时每门课程、每一节的状态 ---------- */
@@ -71,11 +69,11 @@ function Timeline({ days, index, pos = index, onChange, acts }) {
       ref={trackRef}
       role="slider"
       tabIndex={0}
-      aria-label="查看日期"
+      aria-label={ui.footprint.pickDate}
       aria-valuemin={0}
       aria-valuemax={days.length - 1}
       aria-valuenow={index}
-      aria-valuetext={`${md(days[index])} ${weekday(days[index])}`}
+      aria-valuetext={`${ui.md(days[index])} ${ui.weekday(days[index])}`}
       onKeyDown={onKey}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId)
@@ -157,15 +155,13 @@ function MapPanel({ entries, progress, today }) {
   }
 
   return (
-    <section className="lod-fp-map" aria-label="学习版图">
+    <section className="lod-fp-map" aria-label={ui.footprint.map}>
       <p className="lod-fp-state" aria-live="polite">
         <span className="lod-fp-date">
-          {md(day)}
-          <span className="lod-fp-week">{playing ? hm(t) : day === today ? '今天' : weekday(day)}</span>
+          {ui.md(day)}
+          <span className="lod-fp-week">{playing ? hm(t) : day === today ? ui.today : ui.weekday(day)}</span>
         </span>
-        <span className="lod-fp-state-text">
-          涉猎 {started} 门课程、{s.seen} 节；已编写 {s.written} 节；已学会或已掌握 {s.learned} 节
-        </span>
+        <span className="lod-fp-state-text">{ui.footprint.state(started, s)}</span>
       </p>
       <ul className="lod-fp-courses">
         {courses.map((c) => (
@@ -173,7 +169,7 @@ function MapPanel({ entries, progress, today }) {
         ))}
       </ul>
       <div className="lod-fp-controls">
-        <IconButton icon={playing ? IconPause : IconPlay} label={playing ? '暂停回放' : '回放'} className="lod-fp-play" aria-pressed={playing} onClick={play} />
+        <IconButton icon={playing ? IconPause : IconPlay} label={playing ? ui.footprint.pause : ui.footprint.play} className="lod-fp-play" aria-pressed={playing} onClick={play} />
         <div className="lod-fp-scale">
           <Timeline
             days={days}
@@ -186,23 +182,23 @@ function MapPanel({ entries, progress, today }) {
             }}
           />
           <div className="lod-fp-ends">
-            <span>{md(days[0])}</span>
-            <span>今天</span>
+            <span>{ui.md(days[0])}</span>
+            <span>{ui.today}</span>
           </div>
         </div>
       </div>
       <p className="lod-fp-legend">
         <span>
           <i className="is-none" />
-          新增，尚未编写
+          {ui.footprint.legendNone}
         </span>
         <span>
           <i className="is-written" />
-          已编写
+          {ui.footprint.legendWritten}
         </span>
         <span>
           <i className="is-learned" />
-          已学会或已掌握
+          {ui.footprint.legendLearned}
         </span>
       </p>
     </section>
@@ -210,14 +206,12 @@ function MapPanel({ entries, progress, today }) {
 }
 
 /* ---------- 提问追踪 ---------- */
-const QSTATE = { open: '未开始', learning: '学习中', resolved: '已解决', shelved: '暂时搁置' }
 // 状态按钮沿用知识点状态按钮的外观（lod-kp-chip）：已解决与已学会同色
 const QCHIP = { open: 'none', learning: 'learning', resolved: 'learned', shelved: 'shelved' }
 
 function PlaceState({ p }) {
-  if (p.role === 'summary') return <span className={`lod-qt-frac${p.done ? ' is-done' : ''}`}>{p.done ? '已学会' : `已学会 ${p.learned}/${p.total}`}</span>
-  if (p.section.status !== 'written') return <span className="lod-qt-frac">{p.done ? '已掌握' : '未编写'}</span>
-  return <span className={`lod-qt-frac${p.done ? ' is-done' : ''}`}>{p.done ? '已学会' : `已学会 ${p.learned}/${p.total}`}</span>
+  if (p.role !== 'summary' && p.section.status !== 'written') return <span className="lod-qt-frac">{p.done ? ui.level.known : ui.level.none}</span>
+  return <span className={`lod-qt-frac${p.done ? ' is-done' : ''}`}>{p.done ? ui.level.learned : ui.question.learnedOf(p.learned, p.total)}</span>
 }
 
 /**
@@ -235,9 +229,9 @@ function QuestionStatus({ t }) {
     ref.current?.querySelector('[aria-haspopup]')?.focus()
   }
   const items = [
-    { key: 'resolved', label: '已解决', swatch: 'learned', checked: t.status === 'resolved', onSelect: pick('resolved') },
-    { key: 'shelved', label: '暂时搁置', swatch: 'shelved', checked: t.status === 'shelved', onSelect: pick('shelved') },
-    ...(t.manual ? [{ key: 'sep', sep: true }, { key: 'auto', label: '按学习进度判断', tone: 'muted', checked: false, onSelect: pick(null) }] : []),
+    { key: 'resolved', label: ui.question.state.resolved, swatch: 'learned', checked: t.status === 'resolved', onSelect: pick('resolved') },
+    { key: 'shelved', label: ui.question.state.shelved, swatch: 'shelved', checked: t.status === 'shelved', onSelect: pick('shelved') },
+    ...(t.manual ? [{ key: 'sep', sep: true }, { key: 'auto', label: ui.question.byProgress, tone: 'muted', checked: false, onSelect: pick(null) }] : []),
   ]
   const chip = QCHIP[t.status]
   return (
@@ -247,19 +241,17 @@ function QuestionStatus({ t }) {
         className={`lod-kp-chip is-${chip}`}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`提问的状态：${QSTATE[t.status]}`}
+        aria-label={ui.question.statusIs(ui.question.state[t.status])}
         onClick={() => setOpen((o) => !o)}
       >
         <i className="lod-kp-chip-dot" aria-hidden="true" />
-        <span className="lod-kp-chip-text">{QSTATE[t.status]}</span>
+        <span className="lod-kp-chip-text">{ui.question.state[t.status]}</span>
         <IconCaret />
       </button>
-      {open && <Menu label="提问的状态" items={items} />}
+      {open && <Menu label={ui.question.status} items={items} />}
     </span>
   )
 }
-
-const ROLE_LABELS = { summary: '综合解答', prerequisite: '前置知识', answer: '解答' }
 
 /** 提问的学习路径：各节（与问题页）按学习顺序排列，带作用、所属课程（分属多门课程时）与学习进度 */
 export function QuestionPath({ places, label }) {
@@ -269,7 +261,7 @@ export function QuestionPath({ places, label }) {
     <ol className="lod-qt-path" aria-label={label}>
       {places.map((p) => (
         <li key={p.route} className={p.done ? 'is-done' : undefined}>
-          <span className={`lod-qt-role is-${p.role}`}>{ROLE_LABELS[p.role]}</span>
+          <span className={`lod-qt-role is-${p.role}`}>{ui.question.roles[p.role]}</span>
           <a href={href(p.route, p.at)}>
             {p.section.number && <span className="lod-fp-num">{p.section.number}</span>}
             {p.section.title}
@@ -292,20 +284,20 @@ const QuestionTitle = ({ q, title, className }) => <Clamp className={className} 
 /** 归入一个提问的追问与勘误：各自的标题、原话，以及因此新增或修订的知识点 */
 function Follows({ items }) {
   return (
-    <ul className="lod-qt-follow" aria-label="追问与勘误">
+    <ul className="lod-qt-follow" aria-label={ui.question.follows}>
       {items.map((f) => (
         <li key={f.q}>
           <div className="lod-qt-fhead">
-            <span className={`lod-qt-role is-${f.correction ? 'correction' : 'follow'}`}>{f.correction ? '勘误' : '追问'}</span>
+            <span className={`lod-qt-role is-${f.correction ? 'correction' : 'follow'}`}>{f.correction ? ui.question.correction : ui.question.follow}</span>
             <b>{f.title || f.q}</b>
-            <span className="lod-qt-fday">{md(f.date)}</span>
+            <span className="lod-qt-fday">{ui.md(f.date)}</span>
           </div>
           <Asked q={f.q} title={f.title} />
           <p className="lod-qt-fplaces">
-            {f.correction ? '已更正：' : '解答：'}
+            {f.correction ? ui.question.corrected : ui.question.answered}
             {f.places.map((p, k) => (
               <span key={p.route}>
-                {k > 0 && '、'}
+                {k > 0 && ui.listSep}
                 <a href={href(p.route, p.at)}>{placeName(p)}</a>
               </span>
             ))}
@@ -323,10 +315,10 @@ function placeName(p) {
 
 /** 一个提问：标题、原话、状态、追问与勘误、引出的各节（按学习顺序）；compact 时只读（学习概况页），只有标题，不列原话与各节，给出下一节入口 */
 export function QuestionItem({ t, compact = false }) {
-  const meta = [`${md(t.date)}提问` + (t.days > 0 && t.status !== 'resolved' ? `，已过 ${t.days} 天` : '')]
-  if (t.status === 'resolved') meta.push(t.manual ? `${md(t.resolvedOn)}标为已解决` : `${md(t.resolvedOn)}全部学会`)
-  else if (t.total > 0) meta.push(`已学会 ${t.learned}/${t.total} 个知识点`)
-  if (compact) meta.unshift(QSTATE[t.status])
+  const meta = [ui.question.asked(t.date) + (t.days > 0 && t.status !== 'resolved' ? ui.comma + ui.question.daysOpen(t.days) : '')]
+  if (t.status === 'resolved') meta.push((t.manual ? ui.question.resolvedManually : ui.question.resolvedByLearning)(t.resolvedOn))
+  else if (t.total > 0) meta.push(ui.question.pointsLearned(t.learned, t.total))
+  if (compact) meta.unshift(ui.question.state[t.status])
   const first = t.places.find((p) => !p.done) || t.places[0]
   return (
     <li className={`lod-qt-item is-${t.status}`}>
@@ -336,16 +328,16 @@ export function QuestionItem({ t, compact = false }) {
         {!compact && <Asked q={t.q} title={t.title} />}
         <div className="lod-qt-meta">
           {!compact && <QuestionStatus t={t} />}
-          <span>{meta.join('；')}</span>
+          <span>{meta.join(ui.semicolon).replace(/^[a-z]/, (c) => c.toUpperCase())}</span>
           {compact && first && (
             <a className="lod-qt-go" href={href(first.route, first.at)}>
               <IconArrow size="note" />
-              {first.role === 'summary' ? '综合解答' : `${first.section.number} ${first.section.title}`}
+              {first.role === 'summary' ? ui.question.summary : `${first.section.number} ${first.section.title}`}
             </a>
           )}
         </div>
         {!compact && t.follows.length > 0 && <Follows items={t.follows} />}
-        {!compact && t.places.length > 0 && <QuestionPath places={t.places} label="引出的各节，按学习顺序排列" />}
+        {!compact && t.places.length > 0 && <QuestionPath places={t.places} label={ui.question.path} />}
       </div>
     </li>
   )
@@ -360,7 +352,7 @@ function QuestionGroup({ id, title, tracks }) {
       <button type="button" className="lod-qt-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         <IconChevron open={open} />
         {title}
-        <span>{tracks.length} 个</span>
+        <span>{ui.question.count(tracks.length)}</span>
       </button>
       {open && (
         <ol className="lod-qt-list" id={id}>
@@ -379,14 +371,12 @@ function QuestionTracks({ tracks }) {
   const done = tracks.filter((t) => t.status === 'resolved')
   return (
     <section className="lod-qt" aria-labelledby="lod-qt-h">
-      <h2 id="lod-qt-h">提问追踪</h2>
+      <h2 id="lod-qt-h">{ui.question.tracks}</h2>
       {tracks.length === 0 ? (
-        <p className="lod-muted">暂无提问记录。在 Claude Code 中提出具体问题后，由此引出的各节及其学习进度将列在此处。</p>
+        <p className="lod-muted">{ui.question.tracksEmpty}</p>
       ) : (
         <>
-          <p className="lod-qt-sum">
-            待解决 {open.length} 个{shelved.length > 0 && `，暂时搁置 ${shelved.length} 个`}，已解决 {done.length} 个。各节按学习顺序排列；涉及多节的提问另有综合解答，排在最前。全部知识点学会后自动视为已解决。
-          </p>
+          <p className="lod-qt-sum">{ui.question.tracksSum(open.length, shelved.length, done.length)}</p>
           {open.length > 0 && (
             <ol className="lod-qt-list">
               {open.map((t) => (
@@ -394,8 +384,8 @@ function QuestionTracks({ tracks }) {
               ))}
             </ol>
           )}
-          <QuestionGroup id="lod-qt-shelved" title="暂时搁置的提问" tracks={shelved} />
-          <QuestionGroup id="lod-qt-done" title="已解决的提问" tracks={done} />
+          <QuestionGroup id="lod-qt-shelved" title={ui.question.shelvedGroup} tracks={shelved} />
+          <QuestionGroup id="lod-qt-done" title={ui.question.doneGroup} tracks={done} />
         </>
       )}
     </section>
@@ -413,7 +403,7 @@ function Row({ level, label, summary, children }) {
       <div className="lod-fp-sum">
         {summary}
         {children && (
-          <IconButton inline className="lod-fp-toggle" label={open ? `收起${label}明细` : `查看${label}明细`} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+          <IconButton inline className="lod-fp-toggle" label={open ? ui.footprint.closeDetail(label) : ui.footprint.openDetail(label)} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
             <IconCaret open={open} />
           </IconButton>
         )}
@@ -426,8 +416,6 @@ function Row({ level, label, summary, children }) {
     </div>
   )
 }
-
-const KIND_LABEL = { question: '提问', goal: '学习目标', bulk: '批量编写' }
 
 const CourseName = ({ course }) => <span className="lod-fp-cref" style={{ '--course': course.color }}>{course.title}</span>
 
@@ -442,7 +430,7 @@ function SectionLinks({ groups, tag }) {
               <span className="lod-fp-num">{it.section.number}</span>
               {it.section.title}
             </a>
-            {tag && <span className={`lod-fp-tag is-${it.kind}`}>{KIND_LABEL[it.kind]}</span>}
+            {tag && <span className={`lod-fp-tag is-${it.kind}`}>{ui.footprint.kinds[it.kind]}</span>}
           </li>
         ))}
       </ul>
@@ -450,57 +438,37 @@ function SectionLinks({ groups, tag }) {
   ))
 }
 
-/** 编写的节按来由分项：只有一类时写「均……」 */
-function writtenBreakdown(e) {
-  const parts = [
-    e.byQuestion > 0 && ['由提问引出', e.byQuestion],
-    e.byGoal > 0 && ['按学习目标编写', e.byGoal],
-    e.byBulk > 0 && ['批量编写', e.byBulk],
-  ].filter(Boolean)
-  if (parts.length === 1) return `，均${parts[0][0]}`
-  return '：' + parts.map(([l, n]) => `${l.replace('编写', '')} ${n} 节`).join('，')
-}
+/** 并列的几门课程名；link 为真时链接到课程 */
+const courseNames = (courses, link = false) =>
+  listed(
+    courses.map((c) =>
+      link ? (
+        <a href={href(c.slug)} className="lod-fp-cref" style={{ '--course': c.color }}>
+          {c.title}
+        </a>
+      ) : (
+        <CourseName course={c} />
+      ),
+    ),
+  )
+
+/** 一行小结：各项以分号相连，以句号结束 */
+const Summary = ({ items }) => <span>{items.filter(Boolean).join(ui.semicolon) + ui.period}</span>
 
 function Day({ e }) {
   const existing = e.added.reduce((n, g) => n + g.items.length, 0)
   const added = e.addedCount > 0 && (
     <Row
       level="none"
-      label="新增"
+      label={ui.footprint.added}
       summary={
         <span>
-          {e.newCourses.length > 3 && `新开 ${e.newCourses.length} 门课程，共 ${e.addedCount - existing} 节`}
-          {e.newCourses.length > 0 && e.newCourses.length <= 3 && (
-            <>
-              新开 {e.newCourses.length} 门课程：
-              {e.newCourses.map((c, k) => (
-                <span key={c.slug}>
-                  {k > 0 && '、'}
-                  <a href={href(c.slug)} className="lod-fp-cref" style={{ '--course': c.color }}>
-                    {c.title}
-                  </a>
-                </span>
-              ))}
-              ，共 {e.addedCount - existing} 节
-            </>
-          )}
-          {e.newCourses.length > 0 && existing > 0 && '；'}
+          {e.newCourses.length > 3 && ui.footprint.addedMany(e.newCourses.length, e.addedCount - existing)}
+          {e.newCourses.length > 0 && e.newCourses.length <= 3 && <Rich parts={ui.footprint.addedFew(e.newCourses.length, courseNames(e.newCourses, true), e.addedCount - existing)} />}
+          {e.newCourses.length > 0 && existing > 0 && ui.semicolon}
           {existing > 0 &&
-            (e.added.length <= 3 ? (
-              <>
-                在
-                {e.added.map((g, k) => (
-                  <span key={g.course.slug}>
-                    {k > 0 && '、'}
-                    <CourseName course={g.course} />
-                  </span>
-                ))}
-                中新增 {existing} 节
-              </>
-            ) : (
-              `在 ${e.added.length} 门已有课程中新增 ${existing} 节`
-            ))}
-          。
+            (e.added.length <= 3 ? <Rich parts={ui.footprint.addedTo(courseNames(e.added.map((g) => g.course)), existing)} /> : ui.footprint.addedToMany(e.added.length, existing))}
+          {ui.period}
         </span>
       }
     >
@@ -508,14 +476,14 @@ function Day({ e }) {
         <>
           {e.newCourses.length > 3 && (
             <div className="lod-fp-group">
-              <span>新开课程</span>
+              <span>{ui.footprint.newCourses}</span>
               <ul>
                 {e.opened.map(({ course: c, count }) => (
                   <li key={c.slug}>
                     <a href={href(c.slug)} className="lod-fp-cref" style={{ '--course': c.color }}>
                       {c.title}
                     </a>
-                    <span className="lod-fp-num">{count} 节</span>
+                    <span className="lod-fp-num">{ui.footprint.sections(count)}</span>
                   </li>
                 ))}
               </ul>
@@ -529,23 +497,20 @@ function Day({ e }) {
   const written = (e.writtenCount > 0 || e.questions.length > 0) && (
     <Row
       level="written"
-      label="编写"
+      label={ui.footprint.written}
       summary={
-        <span>
-          {[
-            e.writtenCount > 0 && `编写 ${e.writtenCount} 节` + writtenBreakdown(e),
-            e.questions.length > 0 && `提问 ${e.questions.length} 次`,
-          ]
-            .filter(Boolean)
-            .join('；')}
-          。
-        </span>
+        <Summary
+          items={[
+            e.writtenCount > 0 && ui.footprint.writtenSum(e.writtenCount, { question: e.byQuestion, goal: e.byGoal, bulk: e.byBulk }),
+            e.questions.length > 0 && ui.footprint.askedSum(e.questions.length),
+          ]}
+        />
       }
     >
       {e.written.length > 0 && <SectionLinks groups={e.written} tag />}
       {e.questions.length > 0 && (
         <div className="lod-fp-group">
-          <span className="lod-fp-sub">当天的提问</span>
+          <span className="lod-fp-sub">{ui.footprint.askedToday}</span>
           <ol className="lod-fp-qs">
             {e.questions.map((q, k) => (
               <li key={k}>
@@ -553,7 +518,7 @@ function Day({ e }) {
                 <Asked q={q.q} title={q.title} />
                 {q.places.map((it) => (
                   <a key={it.route} href={href(it.route)} className="lod-fp-qwhere">
-                    {it.section.number}　{it.section.title}
+                    {it.section.number + ui.gap + it.section.title}
                   </a>
                 ))}
               </li>
@@ -569,18 +534,15 @@ function Day({ e }) {
   const learned = (learnedN > 0 || e.known.length > 0 || e.resolved.length > 0) && (
     <Row
       level="learned"
-      label="学会"
+      label={ui.footprint.learned}
       summary={
-        <span>
-          {[
-            learnedN > 0 && `学会 ${learnedN} 个知识点`,
-            e.known.length > 0 && `${e.known.length} 节标为已掌握，无需编写`,
-            e.resolved.length > 0 && `解决 ${e.resolved.length} 个提问`,
-          ]
-            .filter(Boolean)
-            .join('；')}
-          。
-        </span>
+        <Summary
+          items={[
+            learnedN > 0 && ui.footprint.learnedSum(learnedN),
+            e.known.length > 0 && ui.footprint.knownSum(e.known.length),
+            e.resolved.length > 0 && ui.footprint.resolvedSum(e.resolved.length),
+          ]}
+        />
       }
     >
       {learnedN > 0 && (
@@ -599,7 +561,7 @@ function Day({ e }) {
       {e.known.length > 0 && <SectionLinks groups={groupBy(e.known)} />}
       {e.resolved.length > 0 && (
         <div className="lod-fp-group">
-          <span className="lod-fp-sub">解决的提问</span>
+          <span className="lod-fp-sub">{ui.footprint.resolvedToday}</span>
           <ul className="lod-fp-qs">
             {e.resolved.map((t) => (
               <li key={t.key}>
@@ -614,8 +576,8 @@ function Day({ e }) {
   return (
     <li className="lod-fp-entry">
       <h3 className="lod-fp-dayhead">
-        {md(e.day)}
-        <span className="lod-fp-week">{weekday(e.day)}</span>
+        {ui.md(e.day)}
+        <span className="lod-fp-week">{ui.weekday(e.day)}</span>
       </h3>
       {e.goals.length > 0 && (
         <ul className="lod-fp-goals">
@@ -623,22 +585,16 @@ function Day({ e }) {
             .filter((g) => g.kind !== 'bulk')
             .map((g, k) => (
               <li key={k}>
-                <span className="lod-fp-sub">学习目标</span>
+                <span className="lod-fp-sub">{ui.footprint.goal}</span>
                 <span>{g.text}</span>
                 <CourseName course={g.course} />
               </li>
             ))}
           {bulkGoals.length > 0 && (
             <li className="lod-fp-bulk">
-              <span className="lod-fp-sub">批量编写</span>
+              <span className="lod-fp-sub">{ui.footprint.bulk}</span>
               <span>
-                批量新开 {bulkGoals.length} 门课程：
-                {bulkGoals.map((g, k) => (
-                  <span key={g.course.slug}>
-                    {k > 0 && '、'}
-                    <CourseName course={g.course} />
-                  </span>
-                ))}
+                <Rich parts={ui.footprint.bulkCourses(bulkGoals.length, courseNames(bulkGoals.map((g) => g.course)))} />
               </span>
             </li>
           )}
@@ -671,22 +627,19 @@ export function FootprintPage() {
   return (
     <div className="lod-page lod-index lod-footprint">
       <header className="lod-page-head">
-        <h1>学习足迹</h1>
+        <h1>{ui.nav.footprint}</h1>
         {t.courses > 0 && (
-          <p className="lod-page-sub">
-            自 {md(t.since)}起，涉猎 {t.courses} 门课程、{t.sections} 节，编写 {t.written} 节，学会 {t.learned} 个知识点
-            {t.known > 0 && `，另有 ${t.known} 节已掌握、无需编写`}。
-          </p>
+          <p className="lod-page-sub">{ui.footprint.since(t)}</p>
         )}
       </header>
       {t.courses === 0 ? (
-        <p className="lod-empty">暂无学习足迹。在 Claude Code 中提出第一个问题后，新增、编写与学会的进展将记录在此处。</p>
+        <p className="lod-empty">{ui.footprint.empty}</p>
       ) : (
         <>
           <QuestionTracks tracks={tracks} />
           <MapPanel entries={entries} progress={progress} today={today} />
           <section className="lod-fp-journal" aria-labelledby="lod-fp-jt">
-            <h2 id="lod-fp-jt">学习日志</h2>
+            <h2 id="lod-fp-jt">{ui.footprint.journal}</h2>
             <ol className="lod-fp-entries">
               {entries.map((e) => (
                 <Day key={e.day} e={e} />

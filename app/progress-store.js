@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import content from 'virtual:lod-content'
 import { emptyProgress, setStatus as apply, parseProgress, mergeProgress, migrateKeys, renameCourseKeys, allPoints } from '../lib/progress.mjs'
 import { formerMap } from '../lib/formerly.mjs'
+import { ui } from './i18n.js'
 
 const KEY = 'lod-progress'
 const listeners = new Set()
@@ -62,12 +63,12 @@ export function exportProgress() {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   const d = new Date()
-  a.download = `学习记录-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`
+  a.download = `${ui.progress.file}-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
-/** 导入备份并与现有记录合并；返回合并后的记录，格式错误时抛出带中文说明的错误 */
+/** 导入备份并与现有记录合并；返回合并后的记录，格式错误时抛出带 code 的错误（见 parseProgress） */
 export async function importProgress(file) {
   const imported = parseProgress(await file.text())
   const merged = mergeProgress(current, migrate(imported) || imported)

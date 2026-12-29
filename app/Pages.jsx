@@ -1,16 +1,17 @@
 import { href } from './route.js'
-import { useRef } from 'react'
-import { formatDate } from '../lib/format.mjs'
-import { LevelBar, CourseGrid, LevelLegend, LevelText } from './Levels.jsx'
+import { useMemo, useRef } from 'react'
+import { htmlLang } from '../lib/lang.mjs'
+import { ui, locale, localizeDoc } from './i18n.js'
+import { LevelBar, CourseCover, LevelLegend, LevelText } from './Levels.jsx'
+import { Mark } from './Brand.jsx'
 import { ContinueCard, KnowledgePoints, useSectionLearned } from './Progress.jsx'
 import { RevisionNotice, RevisionMarks } from './Revisions.jsx'
 import { useProgress, setPointStatus } from './progress-store.js'
 import { statusOf, dayKey } from '../lib/progress.mjs'
-import { askedQuestions } from '../lib/footprint.mjs'
+import { askedQuestions, questionAction } from '../lib/footprint.mjs'
 import { startsPart } from '../lib/export.mjs'
 import Clamp from './Clamp.jsx'
 import { IconArrow } from './icons.jsx'
-import { TAGLINE } from './brand.js'
 import content from 'virtual:lod-content'
 
 // 原问题 → 问题页：节末的提问记录中，有综合解答的提问给出入口
@@ -30,13 +31,19 @@ function TocRow({ to, num, text, right, muted, strong, done }) {
   )
 }
 
+/** 更新日期；没有记录时为空 */
+const dateOf = (course) => {
+  const day = course.lastUpdated || course.created
+  return day ? ui.ymd(day) : ''
+}
+
 /** 目录中的一节：未编写的节标注「未编写」，已编写的节显示已学会的知识点数 */
 function SectionRow({ route, section }) {
   const learned = useSectionLearned(route, section)
   const known = statusOf(useProgress(), section.key) === 'known'
   const n = section.points.length
   const done = known || (n > 0 && learned === n)
-  const right = known ? '已掌握' : section.status === 'stub' ? '未编写' : done ? '已学会' : '已编写'
+  const right = ui.level[known ? 'known' : section.status === 'stub' ? 'none' : done ? 'learned' : 'written']
   return (
     <TocRow
       to={href(route)}
@@ -52,7 +59,7 @@ function SectionRow({ route, section }) {
 function LearnedRow({ course }) {
   return (
     <div>
-      <dt>学习进度</dt>
+      <dt>{ui.course.progress}</dt>
       <dd>
         <LevelText course={course} />
       </dd>
@@ -67,35 +74,37 @@ export function Gallery({ courses }) {
   return (
     <div className="lod-page lod-index lod-gallery">
       <header className="lod-page-head">
-        <h1>全部课程</h1>
+        <h1>{ui.nav.courses}</h1>
         <p className="lod-page-sub">
-          {TAGLINE}。{courses.length > 0 && `共 ${courses.length} 门课程，已编写 ${written} 节。`}
+          {ui.tagline}
+          {ui.period}
+          {courses.length > 0 && ui.gallery.summary(courses.length, written)}
         </p>
-        {courses.length > 0 && (
-          <p className="lod-gallery-legend">
-            <LevelLegend />
-          </p>
-        )}
       </header>
       <ContinueCard />
+      {courses.length > 0 && (
+        <p className="lod-gallery-legend">
+          <LevelLegend />
+        </p>
+      )}
       {courses.length === 0 ? (
-        <p className="lod-empty">暂无课程。在 Claude Code 中提出第一个问题后，相关课程将出现在此处。</p>
+        <p className="lod-empty lod-surface">
+          <Mark size="toast" />
+          {ui.gallery.empty}
+        </p>
       ) : (
         <ul className="lod-cards">
           {courses.map((c) => (
             <li key={c.slug}>
               <a className="lod-card" href={href(c.slug)} style={{ '--course': c.color }}>
-                <span className="lod-card-cover">
-                  <CourseGrid course={c} />
-                  <span className="lod-card-title">{c.title}</span>
-                </span>
+                <CourseCover course={c} title className="lod-card-cover" />
                 <span className="lod-card-body">
                   {c.description && <Clamp className="lod-card-desc" text={c.description} lines={3} toggle={false} />}
                   <span className="lod-card-meta">
                     <span>
                       <LevelText course={c} />
                     </span>
-                    <span>更新于 {formatDate(c.lastUpdated || c.created)}</span>
+                    {dateOf(c) && <span>{ui.gallery.updated(dateOf(c))}</span>}
                   </span>
                 </span>
               </a>
@@ -107,27 +116,30 @@ export function Gallery({ courses }) {
   )
 }
 
-/** 课程正文的 lang 属性：英文课程为 en，中文课程沿用页面的 zh-CN。 */
-const langOf = (course) => (course.lang === 'en' ? 'en' : undefined)
+/** 课程正文的 lang 属性：界面语言可与课程语言不同，所以总要写明。 */
+const langOf = (course) => htmlLang(course.lang)
 
 export function CourseHome({ course }) {
   return (
     <article className="lod-page lod-course">
       <header className="lod-maketitle">
-        <h1 lang={langOf(course)}>{course.title}</h1>
-        {course.basis && <p className="lod-mt-line">大纲依据：{course.basis}</p>}
-        <p className="lod-mt-line">{formatDate(course.lastUpdated || course.created)}</p>
+        <CourseCover course={course} mark className="lod-mt-cover" />
+        <div className="lod-mt-text">
+          <h1 lang={langOf(course)}>{course.title}</h1>
+          {course.basis && <p className="lod-mt-line">{ui.course.basis(course.basis)}</p>}
+          <p className="lod-mt-line">{dateOf(course) && ui.gallery.updated(dateOf(course))}</p>
+        </div>
       </header>
       {course.description && (
-        <section className="lod-abstract" aria-label="简介">
-          <p className="lod-abstract-title">简介</p>
+        <section className="lod-abstract" aria-label={ui.course.abstract}>
+          <p className="lod-abstract-title">{ui.course.abstract}</p>
           <p lang={langOf(course)}>{course.description}</p>
         </section>
       )}
       <dl className="lod-meta">
         {course.otherSources.length > 0 && (
           <div>
-            <dt>其他参考</dt>
+            <dt>{ui.course.otherSources}</dt>
             {course.otherSources.map((s) => (
               <dd key={s}>{s}</dd>
             ))}
@@ -135,7 +147,7 @@ export function CourseHome({ course }) {
         )}
         <LearnedRow course={course} />
       </dl>
-      <h2 className="lod-toc-title">目录</h2>
+      <h2 className="lod-toc-title">{ui.course.contents}</h2>
       <div className="lod-toc">
         {course.chapters.map((ch, i) => [
           // 部名（章的 part）显示在这一部的第一章之前，像 LaTeX 目录中的 \part；章号跨部连续
@@ -149,7 +161,7 @@ export function CourseHome({ course }) {
               to={href(`${course.slug}/${ch.slug}`)}
               num={ch.number}
               text={ch.title}
-              right={`已编写 ${writtenIn(ch)} / ${ch.sections.length}`}
+              right={ui.course.written(writtenIn(ch), ch.sections.length)}
               strong
             />
             {ch.sections.map((s) => (
@@ -166,7 +178,7 @@ export function ChapterHome({ course, chapter }) {
   return (
     <article className="lod-page lod-chapter">
       <header className="lod-chapter-head">
-        <p className="lod-chapter-label">第 {chapter.number} 章</p>
+        <p className="lod-chapter-label">{ui.chapter(chapter.number)}</p>
         <h1 lang={langOf(course)}>{chapter.title}</h1>
       </header>
       <div className="lod-toc">
@@ -190,7 +202,7 @@ export function SectionLoading({ course, chapter, section, failed, retry }) {
     <article className="lod-page lod-section" aria-busy={!failed}>
       <p className="lod-crumb">
         <a href={href(`${course.slug}/${chapter.slug}`)}>
-          第 {chapter.number} 章　{chapter.title}
+          {ui.chapterTitle(chapter.number, chapter.title)}
         </a>
       </p>
       <h1 className="lod-sec-title" lang={langOf(course)}>
@@ -199,21 +211,22 @@ export function SectionLoading({ course, chapter, section, failed, retry }) {
       </h1>
       {failed ? (
         <div className="lod-load-failed" role="alert">
-          <p>无法加载本节内容。</p>
+          <p>{ui.section.failed}</p>
           <button type="button" className="lod-btn" onClick={retry}>
-            重试
+            {ui.retry}
           </button>
         </div>
       ) : (
         <p className="lod-loading" role="status">
-          正在加载本节内容……
+          {ui.section.loading}
         </p>
       )}
     </article>
   )
 }
 
-export function SectionPage({ course, chapter, section, html }) {
+export function SectionPage({ course, chapter, section, html: raw }) {
+  const html = useMemo(() => localizeDoc(raw), [raw, locale]) // eslint-disable-line react-hooks/exhaustive-deps
   const [prev, next] = neighbours(course, section)
   const asked = askedQuestions(section.questions)
   const docRef = useRef(null)
@@ -222,7 +235,7 @@ export function SectionPage({ course, chapter, section, html }) {
     <article className="lod-page lod-section">
       <p className="lod-crumb">
         <a href={href(`${course.slug}/${chapter.slug}`)}>
-          第 {chapter.number} 章　{chapter.title}
+          {ui.chapterTitle(chapter.number, chapter.title)}
         </a>
       </p>
       <h1 className="lod-sec-title" lang={langOf(course)}>
@@ -239,7 +252,7 @@ export function SectionPage({ course, chapter, section, html }) {
         <footer className="lod-sec-foot">
           {section.refs.length > 0 && (
             <section aria-labelledby="lod-refs">
-              <h2 id="lod-refs">参考教材</h2>
+              <h2 id="lod-refs">{ui.section.refs}</h2>
               <ol className="lod-refs">
                 {section.refs.map((r, i) => (
                   <li key={i}>{r}</li>
@@ -249,16 +262,16 @@ export function SectionPage({ course, chapter, section, html }) {
           )}
           {asked.length > 0 && (
             <section aria-labelledby="lod-qs">
-              <h2 id="lod-qs">提问记录</h2>
+              <h2 id="lod-qs">{ui.section.asked}</h2>
               <ol className="lod-qlist">
                 {asked.map((q) => (
                   <li key={q.q}>
-                    <span className="lod-qmeta">{q.times.map((x) => x.date + (x.action ? `　${x.action}` : '')).join('；')}</span>
+                    <span className="lod-qmeta">{q.times.map((x) => ui.ymd(x.date) + (x.action ? ui.gap + (ui.section.actions[questionAction(x.action)] || x.action) : '')).join(ui.semicolon)}</span>
                     <span className="lod-qtitle">{q.title || q.q}</span>
                     {q.title && <span className="lod-qtext">{q.q}</span>}
                     {QPAGE.has(q.q) && (
                       <a className="lod-qpage-link" href={href(QPAGE.get(q.q).route)}>
-                        综合解答
+                        {ui.question.summary}
                         <IconArrow size="note" />
                       </a>
                     )}
@@ -270,12 +283,12 @@ export function SectionPage({ course, chapter, section, html }) {
         </footer>
       )}
 
-      <nav className="lod-pager" aria-label="上一节与下一节">
+      <nav className="lod-pager" aria-label={ui.section.pager}>
         {prev ? (
           <a className="lod-pager-prev" href={href(prev.route)}>
-            <span className="lod-pager-label">上一节</span>
+            <span className="lod-pager-label">{ui.section.prev}</span>
             <span className="lod-pager-title">
-              {prev.number}　{prev.title}
+              {prev.number + ui.gap + prev.title}
             </span>
           </a>
         ) : (
@@ -283,9 +296,9 @@ export function SectionPage({ course, chapter, section, html }) {
         )}
         {next && (
           <a className="lod-pager-next" href={href(next.route)}>
-            <span className="lod-pager-label">下一节</span>
+            <span className="lod-pager-label">{ui.section.next}</span>
             <span className="lod-pager-title">
-              {next.number}　{next.title}
+              {next.number + ui.gap + next.title}
             </span>
           </a>
         )}
@@ -306,18 +319,18 @@ function StubNote({ section }) {
     <div className={`lod-stub-note${known ? ' is-known' : ''}`} role="note">
       {known ? (
         <>
-          <p>已标为已掌握（{formatDate(dayKey(since))}），本节无需编写。</p>
-          <p>如需温习，在 Claude Code 中请 AI 编写本节，编写后可逐个知识点标为已学会。</p>
+          <p>{ui.section.knownSince(ui.ymd(dayKey(since)))}</p>
+          <p>{ui.section.knownHint}</p>
         </>
       ) : (
         <>
-          <p>本节尚未编写。</p>
-          <p>在 Claude Code 中提出与本节相关的问题后，内容将编写在此处。如已掌握本节内容，请勾选「已掌握」，无需编写。</p>
+          <p>{ui.section.stub}</p>
+          <p>{ui.section.stubHint}</p>
         </>
       )}
       <button type="button" role="checkbox" className="lod-known-btn" aria-checked={known} onClick={() => setPointStatus(section.key, known ? null : 'known')}>
         <span className="lod-known-mark" aria-hidden="true" />
-        已掌握
+        {ui.level.known}
       </button>
     </div>
   )
@@ -326,10 +339,10 @@ function StubNote({ section }) {
 export function Missing({ course }) {
   return (
     <div className="lod-page lod-missing">
-      <h1>未找到此页面</h1>
-      <p>此页面不存在，可能已被移动或删除。</p>
+      <h1>{ui.nav.missing}</h1>
+      <p>{ui.missing.text}</p>
       <p>
-        {course ? <a href={href(course.slug)}>返回《{course.title}》目录</a> : <a href="#/">返回全部课程</a>}
+        {course ? <a href={href(course.slug)}>{ui.missing.toCourse(course.title)}</a> : <a href="#/">{ui.missing.toAll}</a>}
       </p>
     </div>
   )

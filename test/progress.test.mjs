@@ -15,9 +15,9 @@ import {
   migrateKeys,
   renameCourseKeys,
   levelTotals,
-  levelText,
 } from '../lib/progress.mjs'
 import { renderSection } from '../lib/render.mjs'
+import zh from '../app/locales/zh.js'
 import { buildContent } from '../lib/content.mjs'
 
 const at = (s) => new Date(s)
@@ -103,12 +103,13 @@ test('continueTarget：优先最近标为学习中的知识点，其次第一个
   assert.equal(continueTarget([], emptyProgress()), null)
 })
 
-test('备份：导出后可原样导入；格式错误给出中文提示；合并时同一知识点取较晚的状态', () => {
+test('备份：导出后可原样导入；格式错误时给出错误代码，界面据此显示说明；合并时同一知识点取较晚的状态', () => {
   let a = setStatus(emptyProgress(), 'k', 'learning', at('2026-12-06T09:00:00'))
   assert.deepEqual(parseProgress(JSON.stringify(a)), a)
-  assert.throws(() => parseProgress('不是 JSON'), /JSON 格式错误/)
-  assert.throws(() => parseProgress('{"v":2}'), /不是有效的学习记录/)
-  assert.throws(() => parseProgress('{"v":1,"points":{"k":{"s":"done","t":"x"}},"log":[]}'), /状态无效/)
+  assert.throws(() => parseProgress('不是 JSON'), { code: 'json' })
+  assert.throws(() => parseProgress('{"v":2}'), { code: 'format' })
+  assert.throws(() => parseProgress('{"v":1,"points":{"k":{"s":"done","t":"x"}},"log":[]}'), { code: 'status', key: 'k' })
+  for (const code of ['json', 'format', 'status']) assert.ok(zh.progress.errors[code]('k'))
   const b = setStatus(emptyProgress(), 'k', 'learned', at('2026-12-06T10:00:00'))
   const m = mergeProgress(a, b)
   assert.equal(statusOf(m, 'k'), 'learned')
@@ -179,7 +180,7 @@ test('整门课的进度按节计算：知识点增多时分母不变，只有�
   for (const k of ['net:a1', 'net:a2']) p = setStatus(p, k, 'learned')
   let t = levelTotals('net', sections, p)
   assert.deepEqual([t.learnedSections, t.written, t.total], [1, 2, 4])
-  assert.equal(levelText(t), '已学会 1 节，已编写 2 / 4 节')
+  assert.equal(zh.level.parts(t).join(zh.comma), '已学会 1 节，已编写 2 / 4 节')
   // 第 a 节学下去又多出一个知识点：a 退回已编写，总节数仍是 4
   sections = [sec('a', ['a1', 'a2', 'a3']), ...sections.slice(1)]
   t = levelTotals('net', sections, p)

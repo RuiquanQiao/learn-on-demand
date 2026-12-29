@@ -46,3 +46,12 @@ test('组件：图标尺寸只在 icons.jsx 中定义；展开、收起、关闭
     for (const t of texts) assert.doesNotMatch(t, /展开|收起|关闭|明细|暂停/, `${f}: 文字按钮「${t}」`)
   }
 })
+
+test('标志：界面、网页标签图标与 docs/brand 中的源文件图形相同', () => {
+  const read = (f) => fs.readFileSync(f, 'utf8')
+  const paths = (s) => [...s.matchAll(/\bd=['"]([^'"]+)['"]/g)].map((m) => m[1])
+  const jsx = read('app/Brand.jsx')
+  for (const f of ['symbol', 'symbol-on-dark', 'symbol-one-colour']) for (const d of paths(read(`docs/brand/${f}.svg`))) assert.ok(jsx.includes(`'${d}'`), f)
+  const icon = decodeURIComponent(/rel="icon" href="([^"]+)"/.exec(read('app/index.html'))[1])
+  assert.deepEqual(paths(icon), paths(read('docs/brand/icon.svg')))
+})
