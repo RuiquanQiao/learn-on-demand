@@ -1,4 +1,5 @@
 // 学习足迹：Git 历史中的新增与编写时间、按天的学习日志、任一天的版图状态、「已掌握」的节
+import './zh.mjs'
 import { questionTitleProblems } from '../lib/check.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
