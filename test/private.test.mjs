@@ -1,5 +1,6 @@
 // 私密课程（lib/private.mjs）：线上产物 dist/ 中搜不到任何私密内容，没有可用的密码时不发布，没有私密课程时一切照旧。
 // 示例数据见 make-private-fixture.mjs，全部虚构；密码仅用于测试。几次构建各用自己的目录，同时进行。
+import './zh.mjs'
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

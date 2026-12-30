@@ -1,5 +1,6 @@
 // 私密课程的网页测试：用虚构的示例数据（make-private-fixture.mjs）生成加密的线上版本，经本机临时的网页服务打开
 // （与 GitHub Pages 一样放在子目录下），用无头浏览器检查解锁、记住、重新锁定。不调用 AI，不操作真实的鼠标和键盘。
+import './zh.mjs'
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
