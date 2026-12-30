@@ -50,7 +50,8 @@ The book is written for one reader: you. A reader profile records your backgroun
 
 Also:
 
-- **Double-click to open, works offline.** The site builds to one HTML file; course text, the search index and fonts load on demand, so the first load is only the course list. The copy you double-click on your computer and the copy published online are byte-for-byte the same.
+- **Double-click to open, works offline.** The site builds to one HTML file; course text, the search index and fonts load on demand, so the first load is only the course list. The copy you double-click on your computer and the copy published online are byte-for-byte the same (unless you have private courses).
+- **Private courses.** Mark a course `private: true` and the published site contains only ciphertext for it, readable after you enter the password. See [Private courses](#private-courses).
 - **LaTeX-style typesetting.** Numbered headings, dotted-leader tables of contents, booktabs tables and MathJax formulas.
 - **Figures that teach.** Inline SVG diagrams, interactive demos (`<Demo>`), photos of the real thing with credits, and scans of your **handwritten derivations** (`<Scan>`). The scans open in a full-screen viewer.
 - **Share and export.** Copy a link to any knowledge point, export a section or a whole course as Markdown, or print to PDF.
@@ -103,7 +104,7 @@ cd ~/learning && npm install
 
 **4. Publish (optional).** Push the folder to GitHub, then in the repository open *Settings → Pages* and set *Source* to *GitHub Actions*.
 - GitHub Pages for a **private** repository needs GitHub Pro, Team or Enterprise. Pro is free for students through the GitHub Student Developer Pack.
-- The **published site is public** to anyone who has the URL, even when the repository is private. `profile.md` is not published.
+- The **published site is public** to anyone who has the URL, even when the repository is private. `profile.md` is not published. For personal content, use a [private course](#private-courses).
 
 **5. Ask.** In any project, ask your agent a conceptual question, for example *"What is a VPN, and how does it let me reach the campus network from home?"* The agent replies with a short answer and links straight to the knowledge point it wrote or revised. Read it by double-clicking `local-site/index.html`, or online about a minute after the push.
 
@@ -143,6 +144,37 @@ AH vs ESP: ESP also encrypts.
 :::
 ```
 
+## Private courses
+
+The published site is open to anyone who has the URL. Content that should not be, such as notes about your own tax return, goes into a private course:
+
+1. Update the tool in your data repository first (`npm install learn-on-demand`, then commit `package-lock.json`). Older versions ignore the mark and publish the course in plain text.
+2. In `.github/workflows/pages.yml`, pass the password to the build step (new data repositories already do):
+
+   ```yaml
+   - run: npx lod build
+     env:
+       LOD_PRIVATE_PASSWORD: ${{ secrets.LOD_PRIVATE_PASSWORD }}
+   ```
+
+3. On GitHub, open *Settings → Secrets and variables → Actions* and create the secret `LOD_PRIVATE_PASSWORD`: at least 16 characters, ideally from a password manager. Anyone can download the ciphertext and try passwords offline, so length matters.
+4. Add `private: true` to the frontmatter of the course's `index.md`, commit and push.
+
+What it does:
+
+- Titles, contents, text, search index, revision marks, questions, file names, attachments and even the characters in the font files are kept out of the public files. The rest is encrypted with AES-256-GCM; the key is derived from the password with PBKDF2-SHA-256 (1,000,000 iterations, a new salt for each build).
+- Without a password, or with one that is too short, the publishing build **stops with an error**. It never publishes in plain text. It also stops when public content links to or names a private course.
+- On the site, the lock button in the top bar opens the password dialog. The unlock lasts until the tab is closed, or longer with *Remember on this device*. *Lock again* locks all open tabs.
+- `local-site/` on your computer stays readable without a password.
+
+What it does not do:
+
+- **A forgotten password cannot be recovered.** Nothing is lost, because the source is in your repository: set a new secret and run the workflow again.
+- The data repository holds the plain text, so it must be private. The build refuses to publish private courses from a public repository.
+- The number and size of the encrypted files are visible, and so is the fact that there is private content.
+- Making a public course private does not take back copies made while it was public. If a public section used to contain private information, add `historySince: YYYY-MM-DD` to its frontmatter to publish only revisions made after that day.
+- Learning progress is kept in the browser and stays there after locking. It contains course names and knowledge-point IDs, not text.
+
 ## Command line
 
 Run inside your data repository with `npx lod <command>`, or anywhere with `--data <dir>`.
@@ -156,7 +188,7 @@ Run inside your data repository with `npx lod <command>`, or anywhere with `--da
 | `lod find <name> [<alias> ...]` | Find where the book explains, defines or mentions a concept |
 | `lod links <section>` | List the sections that link to a section |
 | `lod check` | Check frontmatter, knowledge-point IDs, references, links and referenced files |
-| `lod build` | Build `dist/` (for publishing) and `local-site/` (for double-clicking) |
+| `lod build` | Build `dist/` (for publishing) and `local-site/` (for double-clicking). With private courses, `dist/` needs `LOD_PRIVATE_PASSWORD` |
 | `lod image <photo> <target>` | Straighten, resize and strip location metadata from a photo, then save it under `courses/public/` |
 | `lod skill` | Copy the skill into the data repository so cloud sessions can use it |
 

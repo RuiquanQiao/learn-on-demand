@@ -33,8 +33,12 @@ jobs:
       # Install exactly the same tool version as on your computer, from package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npx lod check
-      # dist/ is published; it is identical to local-site/, the copy you open by double-clicking
+      # dist/ is published. Without private courses it is identical to local-site/, the copy you open by double-clicking.
+      # Private courses are encrypted in dist/ with the password in the repository secret LOD_PRIVATE_PASSWORD;
+      # the build stops when there is a private course and the secret is not set.
       - run: npx lod build
+        env:
+          LOD_PRIVATE_PASSWORD: ${{ secrets.LOD_PRIVATE_PASSWORD }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

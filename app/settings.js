@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { LOCALES } from './i18n.js'
+import { loadPrivateFont } from './private.js'
 
 const KEY = 'lod-settings'
 
@@ -71,4 +72,5 @@ export function loadFont(key) {
   s.src = `fonts/${key}.js`
   s.dataset.lodFont = key
   document.head.appendChild(s)
+  loadPrivateFont(key)
 }

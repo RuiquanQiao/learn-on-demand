@@ -179,6 +179,23 @@ test('lod sync 快速路径：工作树刚为推送的提交构建过、构建�
   assert.ok(Date.now() - t < 15000)
 })
 
+test('lod sync：有私密课程时 dist 是加密的线上版本，不当作本地网页；复制工作树中可直接阅读的 local-site，没有时重新构建', () => {
+  for (const site of ['local-site', 'none']) {
+    const { main, wt, stub } = setup()
+    writeAndPush(wt, 'b.md')
+    fakeWorktreeBuild(wt, main)
+    const stamp = path.join(wt, '.cache', 'lod-built.json')
+    fs.writeFileSync(stamp, JSON.stringify({ ...JSON.parse(fs.readFileSync(stamp, 'utf8')), site }))
+    if (site === 'local-site') {
+      fs.mkdirSync(path.join(wt, site), { recursive: true })
+      fs.writeFileSync(path.join(wt, site, 'index.html'), 'READABLE BUILD')
+    }
+    execFileSync(process.execPath, [LOD, 'sync', '--data', wt], { encoding: 'utf8', env: { ...gitEnv, LOD_SYNC_BUILD: stub } })
+    assert.notEqual(localPage(main), 'WORKTREE BUILD')
+    if (site === 'local-site') assert.equal(localPage(main), 'READABLE BUILD')
+  }
+})
+
 test('lod sync：构建工具版本不同或构建早于提交时，不复制工作树的构建，改为在主目录重新构建', () => {
   const { main, wt, stub } = setup()
   writeAndPush(wt, 'b.md')

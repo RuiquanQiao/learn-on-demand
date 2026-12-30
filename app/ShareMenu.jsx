@@ -76,7 +76,7 @@ export function ShareButton({ course, route, title, section = true }) {
     showToast(ok ? { title: ui.share.copied, detail: url } : { title: ui.share.copyFailed, detail: url })
   }
   const items = [
-    { key: 'copy', label: ui.share.copy, note: SITE_URL ? ui.share.copyOnline : ui.share.copyLocal, onSelect: act(copy) },
+    { key: 'copy', label: ui.share.copy, note: SITE_URL ? (course.private ? ui.share.copyPrivate : ui.share.copyOnline) : ui.share.copyLocal, onSelect: act(copy) },
     md && { key: 'md', label: ui.share.markdown, note: section ? ui.share.markdownSection : ui.share.markdownCourse, onSelect: act(() => download(title, md)) },
     section && md && { key: 'pdf', label: ui.share.print, note: ui.share.printNote, onSelect: act(() => printPage(title)) },
   ].filter(Boolean)

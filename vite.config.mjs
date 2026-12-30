@@ -1,7 +1,7 @@
 // 网页构建配置。
 // 产物是 dist/ 下的 index.html（脚本、样式、课程结构内联）、content/*.js（各课程正文与搜索索引，按需加载）、
 // fonts/<字体>.js（按需加载的字体子集）以及 courses/public 中的演示文件。content 与 fonts 都用普通 script 标签加载，双击打开时同样可用。
-// 本地双击打开的版本与线上版本是同一份产物，见 scripts/build.mjs。
+// 没有私密课程时，本地双击打开的版本与线上版本是同一份产物；有私密课程时分别构建，线上版本只含密文（lib/private.mjs），见 scripts/build.mjs。
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
@@ -9,12 +9,13 @@ import react from '@vitejs/plugin-react'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 import fs from 'node:fs'
 import { buildContent } from './lib/content.mjs'
-import { FONT_SETS, buildFontScript } from './lib/fonts.mjs'
+import { FONT_SETS, buildFontCss, buildFontScript } from './lib/fonts.mjs'
 import { requireDataDir, readDataConfig, dataPaths } from './lib/data-dir.mjs'
 import { setSite } from './lib/export.mjs'
 import { inlineJson, splitContent } from './lib/split.mjs'
 import { openCache, cacheRoot } from './lib/cache.mjs'
 import { htmlLang, isZh, msg } from './lib/lang.mjs'
+import { publicView, sealSite, splitAttachments, isCI } from './lib/private.mjs'
 import { BRAND } from './app/brand.js'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
@@ -34,31 +35,41 @@ const cache = process.env.LOD_NO_CACHE ? null : openCache(cacheRoot(data.dir))
 let built = null
 const content = () => (built ||= buildContent(coursesDir, { cache, lang: lang || undefined }))
 const split = () => (content().split ||= splitContent({ ...content(), site, lang }))
+/** 是否有私密课程或私密问题页 */
+export const hasPrivate = () => content().scope.any
+/** 有私密内容时，既不发布也不加密的附件（没有任何内容引用它们） */
+export const unusedAttachments = () => splitAttachments(path.join(coursesDir, 'public'), publicView(content()), content()).omitted
+const PRIVATE_JS = path.join(root, 'app', 'private.js').replace(/\\/g, '/')
 
 /**
  * 课程结构作为虚拟模块内联进网页；各课程的正文与搜索索引写成 content/ 下按需加载的脚本（见 lib/split.mjs）。
  * 开发时课程文件变化后自动刷新。
  */
-function lodContent() {
+function lodContent(sealed) {
   return {
     name: 'lod-content',
     transformIndexHtml: { order: 'pre', handler: (html) => html.replace('%LOD_LANG%', htmlLang(first)).replace('%LOD_NAME%', BRAND[first].name) },
     resolveId(id) {
       if (id === VIRTUAL) return RESOLVED
     },
-    load(id) {
+    async load(id) {
       if (id !== RESOLVED) return
       const { broken, invalid } = content()
       if (invalid.length) this.error(msg('课程设置有误：\n', 'Invalid course settings:\n') + invalid.join('\n'))
       if (broken.length) this.error(msg('教科书中有失效的站内链接：\n', 'Broken internal links in the textbook:\n') + broken.join('\n'))
+      // 线上版本：读者解锁后，openSealed 返回解密的完整内容；此前只有公开部分
+      if (sealed) return `import { openSealed } from ${JSON.stringify(PRIVATE_JS)}\nexport default await openSealed(${inlineJson((await sealed()).main)})`
       return `export default ${inlineJson(split().main)}`
     },
-    generateBundle() {
-      for (const { name, source } of split().files) this.emitFile({ type: 'asset', fileName: name, source })
+    async generateBundle() {
+      const { files, attachments } = sealed ? await sealed() : split()
+      // 线上版本不整个复制 courses/public，只发布公开内容引用的附件（私密附件已在 files 中加密）
+      for (const f of attachments?.open || []) this.emitFile({ type: 'asset', fileName: f, source: fs.readFileSync(path.join(coursesDir, 'public', f)) })
+      for (const { name, source } of files) this.emitFile({ type: 'asset', fileName: name, source })
     },
     closeBundle() {
       // 删去被改写的节留下的旧缓存
-      cache?.prune()
+      cache?.prune({ strict: isCI() && hasPrivate() })
     },
     configureServer(server) {
       const questionsDir = path.join(data.dir, 'questions')
@@ -84,8 +95,8 @@ function lodContent() {
 }
 
 /** 网页上可能出现的全部文字：课程内容、界面文字、ASCII 可见字符 */
-function allText() {
-  const { courses, pages } = content()
+function allText(source = content()) {
+  const { courses, pages } = source
   const appDir = path.join(root, 'app')
   const ui = fs
     .readdirSync(appDir, { recursive: true })
@@ -97,16 +108,16 @@ function allText() {
   // 修订记录中旧版本的文字（修改前的原文、已删除的内容）也会显示，一并计入
   const old = (p) => (p.rev ? p.rev.versions.flatMap((v) => [...v.modified.map((x) => x.old), ...v.deleted.flatMap((x) => x.old)]) : [])
   const text = (h) => h.replace(/<[^>]+>/g, '')
-  return JSON.stringify(courses) + JSON.stringify(content().questions) + Object.values(pages).map((p) => text(p.html) + old(p).map(text).join('')).join('') + ui + ascii + '“”‘’—…·'
+  return JSON.stringify(courses) + JSON.stringify(source.questions) + Object.values(pages).map((p) => text(p.html) + old(p).map(text).join('')).join('') + ui + ascii + '“”‘’—…·'
 }
 
 /** 每套字体生成 fonts/<key>.js，只含网页用到的字；网页选用某套字体时才加载对应文件。 */
-function lodFonts() {
+function lodFonts(view) {
   const fontJs = new Map()
   return {
     name: 'lod-fonts',
     async generateBundle() {
-      const text = allText()
+      const text = allText(view?.())
       for (const key of Object.keys(FONT_SETS)) {
         const { js } = await buildFontScript(key, text, cache)
         this.emitFile({ type: 'asset', fileName: `fonts/${key}.js`, source: js })
@@ -125,13 +136,32 @@ function lodFonts() {
   }
 }
 
-export default defineConfig({
-  root: path.join(root, 'app'),
-  base: './',
-  publicDir: path.join(coursesDir, 'public'),
-  server: { port: 5173, fs: { allow: [root, data.dir] } },
-  plugins: [react(), lodContent(), lodFonts(), viteSingleFile()],
-  cacheDir: path.join(data.cache, 'vite'),
-  build: { outDir: data.dist, emptyOutDir: true, reportCompressedSize: false },
-  logLevel: process.env.LOD_QUIET ? 'warn' : 'info',
-})
+/** 私密内容用到、公开部分没有的字：单独裁剪并加密。公开的字体文件若含有这些字，会暴露私密内容用过哪些字（如人名） */
+async function privateFonts(view) {
+  const open = new Set(allText(view))
+  const extra = [...new Set(allText())].filter((c) => !open.has(c)).join('')
+  const out = {}
+  if (extra) for (const key of Object.keys(FONT_SETS)) out[key] = (await buildFontCss(key, extra)).css
+  return out
+}
+
+/**
+ * @param {{ outDir?: string, password?: string }} [opts] password：给出时生成加密的线上版本，否则为可直接阅读的版本
+ */
+export const siteConfig = ({ outDir = data.dist, password } = {}) => {
+  let view, result
+  const open = () => (view ||= publicView(content()))
+  const sealed = password && (() => (result ||= sealSite({ content: content(), view: open(), site, lang, password, publicDir: path.join(coursesDir, 'public'), fonts: () => privateFonts(open()) })))
+  return defineConfig({
+    root: path.join(root, 'app'),
+    base: './',
+    publicDir: sealed ? false : path.join(coursesDir, 'public'),
+    server: { port: 5173, fs: { allow: [root, data.dir] } },
+    plugins: [react(), lodContent(sealed), lodFonts(sealed && open), viteSingleFile()],
+    cacheDir: path.join(data.cache, 'vite'),
+    build: { outDir, emptyOutDir: true, reportCompressedSize: false },
+    logLevel: process.env.LOD_QUIET ? 'warn' : 'info',
+  })
+}
+
+export default siteConfig()

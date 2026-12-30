@@ -1525,7 +1525,7 @@ input { caret-color: var(--brand); }
   }
   :root.dark { --accent: var(--course); }
   body { background: var(--sheet); color: black; }
-  .lod-top, .lod-subbar, .lod-sidebar, .lod-aside, .lod-backdrop, .lod-band, .lod-kp-rail, .lod-subbar-kp, .lod-rev-notice,
+  .lod-top, .lod-subbar, .lod-sidebar, .lod-aside, .lod-backdrop, .lod-lock, .lod-private-tag, .lod-band, .lod-kp-rail, .lod-subbar-kp, .lod-rev-notice,
   .lod-rev-panel, .lod-rev-old, .lod-pager, .lod-toast, .lod-tip, .lod-menu, .lod-settings, .lod-demo iframe, .lod-viewer, .lod-scan-row, .lod-colophon, .lod-known-btn, .lod-fp-controls, .lod-icon-btn, .lod-qt-status { display: none !important; }
   .lod-body { display: block; }
   .lod-main { padding: 0; }
@@ -1536,7 +1536,7 @@ input { caret-color: var(--brand); }
   .lod-doc .lod-kp-rail + * { margin-top: 0; }
   .lod-doc :is(h2, h3, h4, h5, h6) { break-after: avoid; }
   .lod-figure, .lod-demo, .lod-callout, table, pre { break-inside: avoid; }
-  .lod-demo figcaption a::after { content: ' (' attr(data-online) ')'; }
+  .lod-demo figcaption a[data-online]::after { content: ' (' attr(data-online) ')'; }
   .lod-doc a[href^='http']::after { content: ' (' attr(href) ')'; font-size: 0.85em; color: var(--ink-3); word-break: break-all; }
 }
 @page { margin: 18mm 16mm; }
@@ -1553,6 +1553,56 @@ input { caret-color: var(--brand); }
 .lod-known-mark { width: 16px; height: 16px; border: 1.5px solid var(--ink-3); border-radius: var(--r-s); flex: none; }
 .lod-stub-note.is-known { border-left-color: var(--learned); background: var(--learned-soft); }
 .lod-known-btn[aria-checked='true'] .lod-known-mark { border-color: var(--learned); background: var(--learned) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; }
+
+/* ---------- 私密内容：解锁对话框、页面中的入口、课程标记（app/Private.jsx） ---------- */
+.lod-lock { position: fixed; inset: 0; z-index: 60; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); padding: 24px 12px; }
+.lod-lock .lod-search-mask { position: fixed; }
+.lod-lock-panel {
+  position: relative;
+  align-self: start;
+  justify-self: center;
+  width: min(400px, 100%);
+  margin-top: 12vh;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-l);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--t-sub);
+  line-height: 1.6;
+}
+.lod-lock-panel .lod-lock-head { position: static; margin: 0; padding: 10px 10px 10px 20px; background: none; }
+.lod-lock-body { padding: 16px 20px 20px; }
+.lod-lock-body p { margin: 0; color: var(--ink-2); }
+.lod-lock-label { display: block; margin: 16px 0 6px; font-weight: 600; color: var(--ink); }
+.lod-lock-field { display: flex; align-items: center; gap: 4px; padding-right: 4px; border: 1px solid var(--ink-3); border-radius: var(--r-m); background: var(--paper); }
+.lod-lock-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.lod-lock-field.is-error { border-color: var(--danger); }
+.lod-lock-field.is-error:focus-within { box-shadow: 0 0 0 1px var(--danger); }
+/* 字号不小于 16px：更小时 iOS 会在聚焦后放大整个页面 */
+.lod-lock-field input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 0; outline: 0; background: transparent; color: var(--ink); caret-color: var(--accent); font: inherit; font-size: var(--t-strong); }
+.lod-lock-field input::-ms-reveal, .lod-lock-field input::-ms-clear { display: none; }
+/* 浏览器自动填入密码时不改变底色与文字颜色 */
+.lod-lock-field input:autofill { box-shadow: inset 0 0 0 40px var(--paper); -webkit-text-fill-color: var(--ink); }
+.lod-lock-body .lod-lock-msg { min-height: 1.6em; margin-top: 4px; font-size: var(--t-note); color: var(--danger); }
+.lod-lock-remember { margin-top: 6px; }
+.lod-lock-remember[aria-checked='true'] .lod-known-mark { border-color: var(--accent); background-color: var(--accent); }
+.lod-lock-body .lod-lock-note { font-size: var(--t-note); }
+.lod-lock-remember + .lod-lock-note { padding-left: 24px; }
+.lod-lock-body > p + .lod-lock-note { margin-top: 6px; }
+.lod-lock-actions { display: flex; justify-content: flex-end; margin-top: 18px; }
+.lod-lock-actions .lod-btn { min-width: 104px; }
+.lod-lock-actions .lod-btn[aria-disabled='true'] { opacity: 0.7; cursor: default; }
+.lod-locked { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.lod-locked-text { flex: 1 1 14em; min-width: 0; display: flex; align-items: flex-start; gap: 10px; color: var(--ink-2); text-align: left; }
+.lod-locked-text svg { flex: none; margin-top: 0.35em; }
+.lod-cards + .lod-locked { margin-top: 28px; padding: 14px 20px; border: 1px solid var(--rule-soft); border-radius: var(--r-l); }
+.lod-missing .lod-locked { justify-content: center; margin: 20px 0; }
+.lod-missing .lod-locked-text { flex: 0 1 auto; }
+.lod-private-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--r-pill); background: var(--panel); color: var(--ink-2); font-size: var(--t-tag); line-height: 1.6; white-space: nowrap; }
+.lod-card-meta > .lod-private-tag { order: -1; align-self: flex-start; margin-bottom: 4px; }
+/* 顶栏多了锁形按钮：较窄时名称让位，只留标志 */
+@media (max-width: 479px) { .has-lock .lod-brand-name { display: none; } }
+.lod-boot { padding: 0 24px; }
 
 /* ---------- 学习足迹 ---------- */
 .lod-fp-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: 0 0 14px; }

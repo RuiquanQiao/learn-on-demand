@@ -14,6 +14,8 @@ import { QuestionPage, QuestionLoading } from './QuestionPage.jsx'
 import { ShareButton } from './ShareMenu.jsx'
 import { TipLayer } from './Popover.jsx'
 import ImageViewer from './ImageViewer.jsx'
+import { sealed, LockButton, LockDialog } from './Private.jsx'
+import { watchAssets } from './private.js'
 import { formerMap } from '../lib/formerly.mjs'
 import { IconButton, IconSearch, IconSun, IconMoon, IconMenu, IconType } from './icons.jsx'
 import { ui, locale, applyLang } from './i18n.js'
@@ -107,6 +109,9 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey)
   }, [searchOpen])
 
+  // 私密课程的图片与演示：解锁后才有地址，随页面内容填入
+  useEffect(watchAssets, [])
+
   const inCourse = page.course && page.kind !== 'missing'
   const sectionRoute = page.kind === 'section' && pageData?.rev ? route.path : null
 
@@ -124,7 +129,7 @@ export default function App() {
 
   return (
     <div className={`lod-app${inCourse ? ' has-sidebar' : ''}${page.kind === 'question' ? ' is-qpage' : ''}${pageData?.outline.length ? ' has-outline' : ''}`}>
-      <header className="lod-top">
+      <header className={`lod-top${sealed ? ' has-lock' : ''}`}>
         <BrandLink />
         {pageTools && <div className="lod-top-tools">{pageTools}</div>}
         <nav className="lod-top-nav" aria-label={ui.nav.label}>
@@ -142,6 +147,7 @@ export default function App() {
           <a className={`lod-top-link lod-top-fp${page.kind === 'footprint' ? ' is-current' : ''}`} href="#/footprint">
             {ui.nav.footprint}
           </a>
+          <LockButton />
           <IconButton icon={IconType} label={ui.nav.settings} className="lod-set-btn" onClick={() => setSettingsOpen(!settingsOpen)} aria-expanded={settingsOpen} />
           <IconButton icon={dark ? IconSun : IconMoon} label={dark ? ui.nav.toLight : ui.nav.toDark} className="lod-theme-btn" onClick={toggleDark} />
         </nav>
@@ -187,6 +193,7 @@ export default function App() {
 
       {settingsOpen && <SettingsPanel settings={settings} update={update} course={course} onClose={() => setSettingsOpen(false)} />}
       {sectionRoute && <RevisionPanel key={sectionRoute} route={sectionRoute} />}
+      <LockDialog />
       <Toaster />
       <ImageViewer />
       <TipLayer />

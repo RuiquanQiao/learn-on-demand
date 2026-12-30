@@ -11,6 +11,7 @@ import { statusOf, dayKey } from '../lib/progress.mjs'
 import { askedQuestions, questionAction } from '../lib/footprint.mjs'
 import { startsPart } from '../lib/export.mjs'
 import Clamp from './Clamp.jsx'
+import { isLocked, LockedNotice, PrivateTag } from './Private.jsx'
 import { IconArrow } from './icons.jsx'
 import content from 'virtual:lod-content'
 
@@ -87,7 +88,11 @@ export function Gallery({ courses }) {
           <LevelLegend />
         </p>
       )}
-      {courses.length === 0 ? (
+      {courses.length === 0 && isLocked ? (
+        <div className="lod-surface">
+          <LockedNotice text={ui.lock.galleryEmpty} />
+        </div>
+      ) : courses.length === 0 ? (
         <p className="lod-empty lod-surface">
           <Mark size="toast" />
           {ui.gallery.empty}
@@ -105,6 +110,7 @@ export function Gallery({ courses }) {
                       <LevelText course={c} />
                     </span>
                     {dateOf(c) && <span>{ui.gallery.updated(dateOf(c))}</span>}
+                    {c.private && <PrivateTag />}
                   </span>
                 </span>
               </a>
@@ -112,6 +118,7 @@ export function Gallery({ courses }) {
           ))}
         </ul>
       )}
+      {courses.length > 0 && <LockedNotice text={ui.lock.gallery} />}
     </div>
   )
 }
@@ -128,6 +135,7 @@ export function CourseHome({ course }) {
           <h1 lang={langOf(course)}>{course.title}</h1>
           {course.basis && <p className="lod-mt-line">{ui.course.basis(course.basis)}</p>}
           <p className="lod-mt-line">{dateOf(course) && ui.gallery.updated(dateOf(course))}</p>
+          {course.private && <PrivateTag />}
         </div>
       </header>
       {course.description && (
@@ -341,6 +349,7 @@ export function Missing({ course }) {
     <div className="lod-page lod-missing">
       <h1>{ui.nav.missing}</h1>
       <p>{ui.missing.text}</p>
+      {!course && <LockedNotice text={ui.lock.missing} />}
       <p>
         {course ? <a href={href(course.slug)}>{ui.missing.toCourse(course.title)}</a> : <a href="#/">{ui.missing.toAll}</a>}
       </p>

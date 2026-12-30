@@ -4,12 +4,13 @@
 // 文件是普通脚本（双击打开的本地网页同样能加载），加载后调用 window.__lodData(键, 数据)。
 import { useEffect, useSyncExternalStore } from 'react'
 import content from 'virtual:lod-content'
+import { isSealed, loadSealed } from './private.js'
 
 export default content
 
 const data = new Map() // 键 → 数据
 const failed = new Set()
-const loading = new Map() // 键 → script 元素
+const loading = new Map() // 正在加载的键
 const listeners = new Set()
 const emit = () => listeners.forEach((f) => f())
 const subscribe = (f) => (listeners.add(f), () => listeners.delete(f))
@@ -64,6 +65,20 @@ export function request(key) {
   failed.delete(key)
   if (!file) {
     failed.add(key)
+    emit()
+    return
+  }
+  // 私密课程的内容：解锁后才有对应的文件名，加载后在浏览器中解密
+  if (isSealed(file)) {
+    loading.set(key, true)
+    loadSealed(file, key).then(
+      (value) => window.__lodData(key, value),
+      () => {
+        loading.delete(key)
+        failed.add(key)
+        emit()
+      },
+    )
     emit()
     return
   }

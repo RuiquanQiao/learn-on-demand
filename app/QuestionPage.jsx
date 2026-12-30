@@ -9,6 +9,7 @@ import { useProgress } from './progress-store.js'
 import { KnowledgePoints } from './Progress.jsx'
 import { QuestionPath } from './Footprint.jsx'
 import { questionTracks } from '../lib/footprint.mjs'
+import { PrivateTag } from './Private.jsx'
 import { dayKey } from '../lib/progress.mjs'
 
 function Head({ question }) {
@@ -18,6 +19,7 @@ function Head({ question }) {
         <a href={href('footprint')}>{ui.nav.footprint}</a>
         <span aria-hidden="true">›</span>
         <span>{ui.question.summary}</span>
+        {question.private && <PrivateTag />}
       </p>
       <h1 className="lod-sec-title" lang={htmlLang(question.lang)}>{question.title}</h1>
       <figure className="lod-qpage-ask">

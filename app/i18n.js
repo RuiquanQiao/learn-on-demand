@@ -5,30 +5,16 @@
 // 因此不要在模块顶层把 ui 的内容存成常量。
 import { createElement, Fragment } from 'react'
 import content from 'virtual:lod-content'
-import zh from './locales/zh.js'
-import en from './locales/en.js'
+import { LOCALES, pickLocale } from './locale-pick.js'
 
-export const LOCALES = { zh, en }
-
-/** 语言标签（zh-CN、en-AU……）对应的界面语言；没有对应的文案时为 null */
-const known = (tag) => {
-  const base = String(tag || '').toLowerCase().split('-')[0]
-  return Object.hasOwn(LOCALES, base) ? base : null
-}
-
-/** 「自动」：先看学习数据目录的 lod.config.json（lang，读者的语言），再按浏览器的语言顺序取第一种支持的，都不支持时用英文 */
-export function autoLang() {
-  if (known(content.lang)) return known(content.lang)
-  for (const tag of navigator.languages?.length ? navigator.languages : [navigator.language]) if (known(tag)) return known(tag)
-  return 'en'
-}
+export { LOCALES }
 
 export let locale = 'en'
-export let ui = en
+export let ui = LOCALES.en
 
 /** setting 为阅读设置中的语言：auto 或 LOCALES 中的一种 */
 export function applyLang(setting) {
-  locale = known(setting) || autoLang()
+  locale = pickLocale(setting, content.lang)
   ui = LOCALES[locale]
   return locale
 }
